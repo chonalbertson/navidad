@@ -1,0 +1,890 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Exceptions\ImpossibleDrawException;
+use App\Http\Controllers\Controller;
+use App\Models\Draw;
+use App\Models\Event;
+use App\Models\EventParticipant;
+use App\Models\EventRestriction;
+use App\Models\FamilyAccessCode;
+use App\Models\FamilyMember;
+use App\Services\AccessCodeService;
+use App\Services\AuditService;
+use App\Services\EventService;
+use App\Services\GiftDrawFeasibilityService;
+use App\Services\GiftDrawService;
+use App\Services\NotificationService;
+use App\Services\ParticipantService;
+use DomainException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+use InvalidArgumentException;
+
+class EventController extends Controller
+{
+    /**
+     * List all events for the active family.
+     */
+    public function index(Request $request, EventService $eventService): View
+    {
+        $family = $this->resolveActiveFamily($request);
+
+        $events = Event::query()
+            ->where('family_id', $family->id)
+            ->with(['giftBudget', 'activeDraw'])
+            ->withCount([
+                'participants',
+                'participants as confirmed_participants_count' => fn ($q) => $q->where('status', ParticipantService::STATUS_CONFIRMED),
+                'participants as revealed_participants_count' => fn ($q) => $q->where('has_revealed', true),
+            ])
+            ->orderByDesc('celebration_date')
+            ->get();
+
+        return view('admin.events.index', [
+            'family' => $family,
+            'events' => $events,
+            'defaultRestrictions' => $eventService->getDefaultRestrictionSettings(),
+        ]);
+    }
+
+    /**
+     * Create a new family event.
+     */
+    public function store(Request $request, EventService $eventService): RedirectResponse
+    {
+        $family = $this->resolveActiveFamily($request);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'event_type' => ['nullable', 'string', 'max:60'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'celebration_date' => ['required', 'date'],
+            'opens_at' => ['nullable', 'date'],
+            'registration_deadline' => ['nullable', 'date'],
+            'min_budget' => ['required', 'numeric', 'min:0'],
+            'max_budget' => ['required', 'numeric', 'min:0'],
+            'recommended_budget' => ['nullable', 'numeric', 'min:0'],
+            'currency' => ['nullable', 'string', 'max:10'],
+            'max_participants' => ['nullable', 'integer', 'min:2', 'max:500'],
+            'status' => ['nullable', 'string'],
+            'budget_comments' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $event = $eventService->createEvent($family, $validated, $request->user()?->id);
+        } catch (InvalidArgumentException|DomainException $exception) {
+            return redirect()->back()->withInput()->withErrors(['event' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('admin.events.participants', $event)
+            ->with('status', "Evento \"{$event->name}\" creado con éxito. Ahora agrega a los participantes.");
+    }
+
+    /**
+     * Update an existing event.
+     */
+    public function update(
+        Request $request,
+        Event $event,
+        EventService $eventService,
+    ): RedirectResponse {
+        $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'event_type' => ['nullable', 'string', 'max:60'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'celebration_date' => ['required', 'date'],
+            'opens_at' => ['nullable', 'date'],
+            'registration_deadline' => ['nullable', 'date'],
+            'min_budget' => ['required', 'numeric', 'min:0'],
+            'max_budget' => ['required', 'numeric', 'min:0'],
+            'recommended_budget' => ['nullable', 'numeric', 'min:0'],
+            'currency' => ['nullable', 'string', 'max:10'],
+            'max_participants' => ['nullable', 'integer', 'min:2', 'max:500'],
+            'status' => ['nullable', 'string'],
+            'budget_comments' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $eventService->updateEvent($event, $validated, $request->user()?->id);
+
+            if (! empty($validated['status']) && $validated['status'] !== $event->status) {
+                $eventService->changeStatus($event, (string) $validated['status'], $request->user()?->id);
+            }
+        } catch (InvalidArgumentException|DomainException $exception) {
+            return redirect()->back()->withInput()->withErrors(['event' => $exception->getMessage()]);
+        }
+
+        return redirect()->back()
+            ->with('status', "Evento \"{$event->name}\" actualizado correctamente.");
+    }
+
+    /**
+     * Delete (soft-delete) an event belonging to the active family.
+     */
+    public function destroy(
+        Request $request,
+        Event $event,
+        AuditService $auditService,
+    ): RedirectResponse {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $eventName = $event->name;
+        $oldValues = $event->toArray();
+        $event->delete();
+
+        $auditService->log(
+            action: 'event.deleted',
+            oldValues: $oldValues,
+            familyId: $family->id,
+            userId: $request->user()?->id,
+        );
+
+        return redirect()->route('admin.events')
+            ->with('status', "Evento \"{$eventName}\" eliminado correctamente.");
+    }
+
+    /**
+     * Manage participants, personal secret codes, WhatsApp sharing, and reveal tracking for an event.
+     */
+    public function participants(
+        Request $request,
+        Event $event,
+        ParticipantService $participantService,
+        AccessCodeService $accessCodeService,
+        NotificationService $notificationService,
+    ): View {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $participants = EventParticipant::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->with(['member', 'activeAccessCode', 'wishlist.items'])
+            ->orderBy('id')
+            ->get();
+
+        $decryptedCodes = [];
+        $whatsappShareUrls = [];
+
+        foreach ($participants as $participant) {
+            if ($participant->activeAccessCode !== null) {
+                $plainCode = $accessCodeService->getDecryptedCodeForAdmin($participant->activeAccessCode);
+                if ($plainCode !== null) {
+                    $decryptedCodes[$participant->id] = $plainCode;
+                    $whatsappShareUrls[$participant->id] = $notificationService->getManualAccessCodeShareUrl($participant, $plainCode);
+                }
+            }
+        }
+
+        $existingMemberIds = $participants->pluck('family_member_id')->all();
+
+        $availableMembers = FamilyMember::query()
+            ->where('family_id', $family->id)
+            ->whereNotIn('id', $existingMemberIds)
+            ->orderBy('generation_level')
+            ->orderBy('first_name')
+            ->get();
+
+        $allMembers = FamilyMember::query()
+            ->where('family_id', $family->id)
+            ->orderBy('generation_level')
+            ->orderBy('first_name')
+            ->get();
+
+        $stats = $participantService->getParticipationStats($event);
+
+        return view('admin.events.participants', [
+            'family' => $family,
+            'event' => $event->load('activeDraw'),
+            'participants' => $participants,
+            'availableMembers' => $availableMembers,
+            'allMembers' => $allMembers,
+            'decryptedCodes' => $decryptedCodes,
+            'whatsappShareUrls' => $whatsappShareUrls,
+            'stats' => $stats,
+        ]);
+    }
+
+    /**
+     * Handle participant actions (adding single/bulk participants, or action-dispatched operations).
+     */
+    public function storeParticipant(
+        Request $request,
+        Event $event,
+        ParticipantService $participantService,
+        AccessCodeService $accessCodeService,
+        NotificationService $notificationService,
+    ): RedirectResponse|JsonResponse {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+        $action = (string) $request->input('action', 'add');
+
+        try {
+            if ($action === 'remove') {
+                $participant = EventParticipant::query()
+                    ->where('family_id', $family->id)
+                    ->where('event_id', $event->id)
+                    ->findOrFail((int) $request->input('participant_id'));
+
+                $participantService->removeParticipant($event, $participant);
+
+                return $this->respondParticipantAction($request, 'Participante retirado del evento.');
+            }
+
+            if ($action === 'confirm') {
+                $participant = EventParticipant::query()
+                    ->where('family_id', $family->id)
+                    ->where('event_id', $event->id)
+                    ->findOrFail((int) $request->input('participant_id'));
+
+                $participantService->confirmParticipant($participant);
+
+                return $this->respondParticipantAction($request, 'Participación confirmada.');
+            }
+
+            if ($action === 'generate_code') {
+                $participant = EventParticipant::query()
+                    ->where('family_id', $family->id)
+                    ->where('event_id', $event->id)
+                    ->findOrFail((int) $request->input('participant_id'));
+
+                $generated = $accessCodeService->generateCodeForParticipant($participant, $request->user());
+
+                return $this->respondParticipantAction(
+                    $request,
+                    "Código generado para {$participant->member?->full_name}: {$generated['plain_code']}",
+                    ['plain_code' => $generated['plain_code']]
+                );
+            }
+
+            if ($action === 'generate_all_codes') {
+                $participants = EventParticipant::query()
+                    ->where('family_id', $family->id)
+                    ->where('event_id', $event->id)
+                    ->with('activeAccessCode')
+                    ->get();
+
+                $count = 0;
+                foreach ($participants as $participant) {
+                    if ($participant->activeAccessCode === null || $request->boolean('force')) {
+                        $accessCodeService->generateCodeForParticipant($participant, $request->user());
+                        $count++;
+                    }
+                }
+
+                return $this->respondParticipantAction($request, "Se generaron {$count} códigos personales de acceso.");
+            }
+
+            if ($action === 'revoke_code') {
+                $participant = EventParticipant::query()
+                    ->where('family_id', $family->id)
+                    ->where('event_id', $event->id)
+                    ->with('activeAccessCode')
+                    ->findOrFail((int) $request->input('participant_id'));
+
+                if ($participant->activeAccessCode !== null) {
+                    $accessCodeService->revokeCode($participant->activeAccessCode, $request->user());
+                }
+
+                return $this->respondParticipantAction($request, 'Código de acceso revocado.');
+            }
+
+            if ($action === 'notify_whatsapp') {
+                $participant = EventParticipant::query()
+                    ->where('family_id', $family->id)
+                    ->where('event_id', $event->id)
+                    ->with(['event', 'member', 'activeAccessCode'])
+                    ->findOrFail((int) $request->input('participant_id'));
+
+                $notification = $notificationService->sendAccessCodeNotification($participant);
+
+                return $this->respondParticipantAction(
+                    $request,
+                    "Notificación WhatsApp procesada (estado: {$notification->status}).",
+                    ['notification_status' => $notification->status]
+                );
+            }
+
+            // Default action: add single or multiple participants
+            $memberIds = $request->input('member_ids', []);
+            if (! is_array($memberIds)) {
+                $memberIds = [];
+            }
+
+            if ($request->filled('family_member_id')) {
+                $memberIds[] = (int) $request->input('family_member_id');
+            }
+
+            $memberIds = array_values(array_unique(array_map('intval', array_filter($memberIds))));
+
+            if ($memberIds === []) {
+                throw new InvalidArgumentException('Seleccione al menos un integrante familiar para agregar al evento.');
+            }
+
+            $status = (string) $request->input('status', ParticipantService::STATUS_CONFIRMED);
+            $added = $participantService->syncParticipants($event, $memberIds, $status);
+
+            if ($request->boolean('auto_generate_code', true)) {
+                foreach ($added as $participant) {
+                    if ($participant->activeAccessCode === null) {
+                        $accessCodeService->generateCodeForParticipant($participant, $request->user());
+                    }
+                }
+            }
+
+            return $this->respondParticipantAction(
+                $request,
+                sprintf('Se incorporaron %d participante(s) al evento.', $added->count()),
+                ['added_count' => $added->count()]
+            );
+        } catch (DomainException|InvalidArgumentException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
+            return redirect()->back()->withErrors(['participants' => $exception->getMessage()]);
+        }
+    }
+
+    /**
+     * Remove a participant from the event (blocked if draw is already executed).
+     */
+    public function removeParticipant(
+        Request $request,
+        Event $event,
+        EventParticipant $participant,
+        ParticipantService $participantService,
+    ): RedirectResponse|JsonResponse {
+        $this->assertEventBelongsToActiveFamily($request, $event);
+
+        try {
+            $participantService->removeParticipant($event, $participant);
+        } catch (DomainException|InvalidArgumentException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
+            return redirect()->back()->withErrors(['participants' => $exception->getMessage()]);
+        }
+
+        return $this->respondParticipantAction($request, 'Participante retirado del evento.');
+    }
+
+    /**
+     * Confirm a pending participant.
+     */
+    public function confirmParticipant(
+        Request $request,
+        Event $event,
+        EventParticipant $participant,
+        ParticipantService $participantService,
+    ): RedirectResponse|JsonResponse {
+        $this->assertEventBelongsToActiveFamily($request, $event);
+
+        try {
+            $participantService->confirmParticipant($participant);
+        } catch (DomainException|InvalidArgumentException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
+            return redirect()->back()->withErrors(['participants' => $exception->getMessage()]);
+        }
+
+        return $this->respondParticipantAction($request, 'Participación confirmada.');
+    }
+
+    /**
+     * Generate or regenerate a secret personal code for a participant.
+     */
+    public function generateCode(
+        Request $request,
+        Event $event,
+        EventParticipant $participant,
+        AccessCodeService $accessCodeService,
+    ): RedirectResponse|JsonResponse {
+        $this->assertEventBelongsToActiveFamily($request, $event);
+
+        if ((int) $participant->event_id !== (int) $event->id) {
+            abort(404);
+        }
+
+        $generated = $accessCodeService->generateCodeForParticipant($participant, $request->user());
+
+        return $this->respondParticipantAction(
+            $request,
+            "Nuevo código generado para {$participant->member?->full_name}: {$generated['plain_code']}",
+            ['plain_code' => $generated['plain_code']]
+        );
+    }
+
+    /**
+     * Revoke the active access code of a participant.
+     */
+    public function revokeCode(
+        Request $request,
+        Event $event,
+        EventParticipant $participant,
+        AccessCodeService $accessCodeService,
+    ): RedirectResponse|JsonResponse {
+        $this->assertEventBelongsToActiveFamily($request, $event);
+
+        if ((int) $participant->event_id !== (int) $event->id) {
+            abort(404);
+        }
+
+        /** @var FamilyAccessCode|null $activeCode */
+        $activeCode = $participant->activeAccessCode;
+        if ($activeCode !== null) {
+            $accessCodeService->revokeCode($activeCode, $request->user());
+        }
+
+        return $this->respondParticipantAction($request, 'Código personal revocado.');
+    }
+
+    /**
+     * Send or record a WhatsApp notification for a participant's access code.
+     */
+    public function notifyWhatsApp(
+        Request $request,
+        Event $event,
+        EventParticipant $participant,
+        NotificationService $notificationService,
+    ): RedirectResponse|JsonResponse {
+        $this->assertEventBelongsToActiveFamily($request, $event);
+
+        if ((int) $participant->event_id !== (int) $event->id) {
+            abort(404);
+        }
+
+        $notification = $notificationService->sendAccessCodeNotification($participant);
+
+        return $this->respondParticipantAction(
+            $request,
+            "Notificación procesada para {$participant->member?->full_name} (Estado: {$notification->status}).",
+            ['notification' => $notification]
+        );
+    }
+
+    /**
+     * Display the Event Restrictions & Real-Time Feasibility Simulator view.
+     */
+    public function restrictions(
+        Request $request,
+        Event $event,
+        GiftDrawFeasibilityService $feasibilityService,
+        EventService $eventService,
+    ): View {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $confirmedParticipants = EventParticipant::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->where('status', ParticipantService::STATUS_CONFIRMED)
+            ->with('member')
+            ->orderBy('family_member_id')
+            ->get();
+
+        $membersById = $confirmedParticipants
+            ->mapWithKeys(fn (EventParticipant $p) => [$p->family_member_id => $p->member])
+            ->filter();
+
+        $customRestrictions = EventRestriction::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->where('rule_type', 'custom_pair')
+            ->where('is_exception', false)
+            ->with(['giverMember', 'receiverMember'])
+            ->get();
+
+        $exceptionRestrictions = EventRestriction::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->where('is_exception', true)
+            ->with(['giverMember', 'receiverMember'])
+            ->get();
+
+        $restrictionSettings = array_merge(
+            $eventService->getDefaultRestrictionSettings(),
+            is_array($event->restriction_settings) ? $event->restriction_settings : []
+        );
+
+        $feasibility = $feasibilityService->analyzeFeasibility($event);
+
+        return view('admin.events.restrictions', [
+            'family' => $family,
+            'event' => $event->load('activeDraw'),
+            'confirmedParticipants' => $confirmedParticipants,
+            'membersById' => $membersById,
+            'restrictionSettings' => $restrictionSettings,
+            'customRestrictions' => $customRestrictions,
+            'exceptionRestrictions' => $exceptionRestrictions,
+            'feasibility' => $feasibility,
+        ]);
+    }
+
+    /**
+     * Synchronize family restriction toggles, custom blocked pairs, and authorized exceptions.
+     */
+    public function syncRestrictions(
+        Request $request,
+        Event $event,
+        EventService $eventService,
+        GiftDrawFeasibilityService $feasibilityService,
+    ): RedirectResponse|JsonResponse {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+        $action = (string) $request->input('action', 'sync');
+
+        $currentSettings = array_merge(
+            $eventService->getDefaultRestrictionSettings(),
+            is_array($event->restriction_settings) ? $event->restriction_settings : []
+        );
+
+        $existingCustomPairs = EventRestriction::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->where('rule_type', 'custom_pair')
+            ->where('is_exception', false)
+            ->get()
+            ->map(fn (EventRestriction $r): array => [
+                'giver_member_id' => (int) $r->giver_member_id,
+                'receiver_member_id' => (int) $r->receiver_member_id,
+                'is_bidirectional' => (bool) $r->is_bidirectional,
+                'reason' => $r->reason,
+            ])->values()->all();
+
+        $existingExceptionPairs = EventRestriction::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->where('is_exception', true)
+            ->get()
+            ->map(fn (EventRestriction $r): array => [
+                'giver_member_id' => (int) $r->giver_member_id,
+                'receiver_member_id' => (int) $r->receiver_member_id,
+                'is_bidirectional' => (bool) $r->is_bidirectional,
+                'reason' => $r->reason,
+            ])->values()->all();
+
+        try {
+            if ($action === 'add_custom_pair') {
+                $validated = $request->validate([
+                    'giver_member_id' => ['required', 'integer'],
+                    'receiver_member_id' => ['required', 'integer', 'different:giver_member_id'],
+                    'is_bidirectional' => ['nullable', 'boolean'],
+                    'reason' => ['nullable', 'string', 'max:255'],
+                ]);
+
+                $existingCustomPairs[] = [
+                    'giver_member_id' => (int) $validated['giver_member_id'],
+                    'receiver_member_id' => (int) $validated['receiver_member_id'],
+                    'is_bidirectional' => $request->boolean('is_bidirectional', true),
+                    'reason' => $validated['reason'] ?? 'Restricción individual configurada para el evento.',
+                ];
+
+                $eventService->syncEventRestrictions(
+                    $event,
+                    $currentSettings,
+                    $existingCustomPairs,
+                    $existingExceptionPairs,
+                    $request->user()?->id
+                );
+            } elseif ($action === 'add_exception_pair') {
+                $validated = $request->validate([
+                    'giver_member_id' => ['required', 'integer'],
+                    'receiver_member_id' => ['required', 'integer', 'different:giver_member_id'],
+                    'is_bidirectional' => ['nullable', 'boolean'],
+                    'reason' => ['nullable', 'string', 'max:255'],
+                ]);
+
+                $existingExceptionPairs[] = [
+                    'giver_member_id' => (int) $validated['giver_member_id'],
+                    'receiver_member_id' => (int) $validated['receiver_member_id'],
+                    'is_bidirectional' => $request->boolean('is_bidirectional', true),
+                    'reason' => $validated['reason'] ?? 'Excepción autorizada por el administrador.',
+                ];
+
+                $eventService->syncEventRestrictions(
+                    $event,
+                    $currentSettings,
+                    $existingCustomPairs,
+                    $existingExceptionPairs,
+                    $request->user()?->id
+                );
+            } elseif ($action === 'remove_restriction') {
+                $restrictionId = (int) $request->input('restriction_id');
+                EventRestriction::query()
+                    ->where('family_id', $family->id)
+                    ->where('event_id', $event->id)
+                    ->whereKey($restrictionId)
+                    ->delete();
+            } else {
+                $incomingSettings = is_array($request->input('restriction_settings'))
+                    ? $request->input('restriction_settings')
+                    : [
+                        'forbid_parent_child' => $request->boolean('forbid_parent_child'),
+                        'forbid_siblings' => $request->boolean('forbid_siblings'),
+                        'forbid_spouses' => $request->boolean('forbid_spouses'),
+                        'forbid_grandparent_grandchild' => $request->boolean('forbid_grandparent_grandchild'),
+                        'forbid_uncle_nephew' => $request->boolean('forbid_uncle_nephew'),
+                        'forbid_cousins' => $request->boolean('forbid_cousins'),
+                    ];
+
+                $customPairs = is_array($request->input('custom_pairs'))
+                    ? $request->input('custom_pairs')
+                    : $existingCustomPairs;
+
+                $exceptionPairs = is_array($request->input('exception_pairs'))
+                    ? $request->input('exception_pairs')
+                    : $existingExceptionPairs;
+
+                $eventService->syncEventRestrictions(
+                    $event,
+                    $incomingSettings,
+                    $customPairs,
+                    $exceptionPairs,
+                    $request->user()?->id
+                );
+            }
+        } catch (DomainException|InvalidArgumentException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
+            return redirect()->back()->withErrors(['restrictions' => $exception->getMessage()]);
+        }
+
+        $updatedFeasibility = $feasibilityService->analyzeFeasibility($event->fresh());
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'synced' => true,
+                'feasibility' => $updatedFeasibility,
+            ]);
+        }
+
+        return redirect()->route('admin.events.restrictions', $event)
+            ->with('status', 'Reglas y restricciones del sorteo actualizadas y validadas en tiempo real.');
+    }
+
+    /**
+     * Display the Intelligent Draw Execution Center for an event.
+     */
+    public function draw(
+        Request $request,
+        Event $event,
+        GiftDrawFeasibilityService $feasibilityService,
+        ParticipantService $participantService,
+    ): View {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $feasibility = $feasibilityService->analyzeFeasibility($event);
+        $participationStats = $participantService->getParticipationStats($event);
+
+        $confirmedParticipants = EventParticipant::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->where('status', ParticipantService::STATUS_CONFIRMED)
+            ->with('member')
+            ->orderBy('family_member_id')
+            ->get();
+
+        $membersById = $confirmedParticipants
+            ->mapWithKeys(fn (EventParticipant $p) => [$p->family_member_id => $p->member])
+            ->filter();
+
+        $drawsHistory = Draw::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->with(['executor', 'annuller'])
+            ->orderByDesc('version_number')
+            ->get();
+
+        return view('admin.events.draw', [
+            'family' => $family,
+            'event' => $event->load(['activeDraw', 'drawAuditLogs.user']),
+            'feasibility' => $feasibility,
+            'participationStats' => $participationStats,
+            'confirmedParticipants' => $confirmedParticipants,
+            'membersById' => $membersById,
+            'drawsHistory' => $drawsHistory,
+        ]);
+    }
+
+    /**
+     * Execute the Secret Santa draw for an event via GiftDrawService.
+     */
+    public function executeDraw(
+        Request $request,
+        Event $event,
+        GiftDrawService $giftDrawService,
+        NotificationService $notificationService,
+    ): RedirectResponse|JsonResponse {
+        $this->assertEventBelongsToActiveFamily($request, $event);
+
+        try {
+            $draw = $giftDrawService->executeDraw($event, $request->user());
+
+            if ($request->boolean('notify_participants')) {
+                $notificationService->notifyAllParticipantsDrawReady($event);
+            }
+        } catch (ImpossibleDrawException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'feasible' => false,
+                    'message' => $exception->getMessage(),
+                    'conflicts' => $exception->getConflicts(),
+                    'recommendations' => $exception->getRecommendations(),
+                    'feasibility' => $exception->getFeasibilityReport(),
+                ], 422);
+            }
+
+            return redirect()->route('admin.events.draw', $event)
+                ->withErrors(['draw' => $exception->getMessage()])
+                ->with('draw_conflicts', $exception->getConflicts())
+                ->with('draw_recommendations', $exception->getRecommendations());
+        } catch (DomainException|InvalidArgumentException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                ], 422);
+            }
+
+            return redirect()->route('admin.events.draw', $event)
+                ->withErrors(['draw' => $exception->getMessage()]);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'executed' => true,
+                'draw' => $draw,
+            ]);
+        }
+
+        return redirect()->route('admin.events.results', $event)
+            ->with('status', "¡Sorteo Inteligente ejecutado con éxito! Versión #{$draw->version_number} verificada criptográficamente.");
+    }
+
+    /**
+     * Formally annul an active draw with an audited administrative reason.
+     */
+    public function annulDraw(
+        Request $request,
+        Event $event,
+        GiftDrawService $giftDrawService,
+    ): RedirectResponse|JsonResponse {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+            'draw_id' => ['nullable', 'integer'],
+        ]);
+
+        $draw = ! empty($validated['draw_id'])
+            ? Draw::query()->where('family_id', $family->id)->where('event_id', $event->id)->findOrFail((int) $validated['draw_id'])
+            : $event->activeDraw;
+
+        if ($draw === null) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'No existe un sorteo activo para anular.'], 422);
+            }
+
+            return redirect()->back()->withErrors(['draw' => 'No existe un sorteo activo para anular.']);
+        }
+
+        try {
+            $annulled = $giftDrawService->annulDraw($draw, $request->user(), $validated['reason']);
+        } catch (DomainException|InvalidArgumentException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
+            return redirect()->back()->withErrors(['draw' => $exception->getMessage()]);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'annulled' => true,
+                'draw' => $annulled,
+            ]);
+        }
+
+        return redirect()->route('admin.events.draw', $event)
+            ->with('status', "El sorteo versión #{$annulled->version_number} ha sido anulado formalmente y registrado en auditoría.");
+    }
+
+    /**
+     * Display the Authorized Admin Results & Audit Verification View for an event.
+     */
+    public function results(
+        Request $request,
+        Event $event,
+        ParticipantService $participantService,
+    ): View {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $activeDraw = $event->activeDraw()
+            ->with([
+                'executor',
+                'assignments.giverMember',
+                'assignments.receiverMember',
+                'assignments.giverParticipant.wishlist.items',
+                'assignments.receiverParticipant.wishlist.items',
+            ])
+            ->first();
+
+        $allDraws = Draw::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->with(['executor', 'annuller'])
+            ->orderByDesc('version_number')
+            ->get();
+
+        $participationStats = $participantService->getParticipationStats($event);
+
+        return view('admin.events.results', [
+            'family' => $family,
+            'event' => $event,
+            'activeDraw' => $activeDraw,
+            'allDraws' => $allDraws,
+            'participationStats' => $participationStats,
+        ]);
+    }
+
+    /**
+     * Verify that the route-bound event belongs to the active family tenant.
+     */
+    protected function assertEventBelongsToActiveFamily(Request $request, Event $event)
+    {
+        $family = $this->resolveActiveFamily($request);
+
+        if ((int) $event->family_id !== (int) $family->id) {
+            abort(403, 'Este evento pertenece a otra familia.');
+        }
+
+        return $family;
+    }
+
+    /**
+     * Helper to return either a JSON response or redirect response for participant actions.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    protected function respondParticipantAction(
+        Request $request,
+        string $message,
+        array $extra = [],
+    ): RedirectResponse|JsonResponse {
+        if ($request->expectsJson()) {
+            return response()->json(array_merge([
+                'ok' => true,
+                'message' => $message,
+            ], $extra));
+        }
+
+        return redirect()->back()->with('status', $message);
+    }
+}

@@ -1,0 +1,95 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --color-christmas-emerald: #123D32;
+    --color-christmas-emerald-dark: #0B261F;
+    --color-christmas-red: #A82032;
+    --color-christmas-red-light: #C92A3E;
+    --color-christmas-gold: #D4AF37;
+    --color-christmas-gold-light: #F3D36B;
+    --color-christmas-dark: #101A18;
+    --color-christmas-surface: #152521;
+}
+
+@layer utilities {
+    .bg-christmas-gradient {
+        background: radial-gradient(circle at top, #183E33 0%, #101A18 65%, #0A110F 100%);
+    }
+
+    .gold-shimmer {
+        background: linear-gradient(135deg, #D4AF37 0%, #F7E28B 50%, #AA8214 100%);
+    }
+
+    .text-gold-gradient {
+        background: linear-gradient(135deg, #F7E28B 0%, #D4AF37 55%, #B88917 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+
+    .card-christmas {
+        background: rgba(18, 61, 50, 0.55);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(212, 175, 55, 0.25);
+    }
+}
+
+@keyframes gift-shake {
+    0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+    15% { transform: translate3d(-8px, -4px, 0) rotate(-5deg) scale(1.04); }
+    30% { transform: translate3d(8px, 2px, 0) rotate(5deg) scale(1.06); }
+    45% { transform: translate3d(-10px, -6px, 0) rotate(-6deg) scale(1.08); }
+    60% { transform: translate3d(10px, 4px, 0) rotate(6deg) scale(1.08); }
+    75% { transform: translate3d(-6px, -4px, 0) rotate(-4deg) scale(1.1); }
+    90% { transform: translate3d(6px, -2px, 0) rotate(4deg) scale(1.12); }
+}
+
+@keyframes lid-fly {
+    0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+    60% { transform: translateY(-95px) rotate(-18deg) scale(1.08); opacity: 1; }
+    100% { transform: translateY(-140px) rotate(-28deg) scale(0.9); opacity: 0; }
+}
+
+@keyframes snow-fall {
+    0% { transform: translateY(-10vh) translateX(0); opacity: 0.85; }
+    50% { transform: translateY(50vh) translateX(18px); opacity: 0.95; }
+    100% { transform: translateY(105vh) translateX(-12px); opacity: 0.2; }
+}
+
+@keyframes bulb-glow {
+    0%, 100% { opacity: 0.45; transform: scale(0.92); }
+    50% { opacity: 1; transform: scale(1.12); }
+}
+
+.animate-gift-shake {
+    animation: gift-shake 0.65s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+}
+
+.animate-lid-fly {
+    animation: lid-fly 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.snowflake {
+    animation: snow-fall linear infinite;
+}
+
+.christmas-bulb {
+    animation: bulb-glow 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-gift-shake,
+    .animate-lid-fly,
+    .snowflake,
+    .christmas-bulb {
+        animation: none !important;
+        transition: none !important;
+    }
+}

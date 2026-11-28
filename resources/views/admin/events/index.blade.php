@@ -1,0 +1,172 @@
+@extends('layouts.admin')
+
+@section('content')
+<div class="space-y-8">
+    <div class="card-christmas rounded-3xl p-6">
+        <span class="text-xs uppercase tracking-widest text-[#D4AF37] font-bold">🎄 Eventos y Celebraciones Familiares</span>
+        <h1 class="text-2xl font-extrabold text-white mt-1">Gestión de Eventos — {{ $family->name }}</h1>
+        <p class="text-xs text-white/75 mt-1">
+            Organiza intercambios de Navidad, Año Nuevo, Cumpleaños, Día de la Madre o Padre con presupuesto en Soles (<code class="text-[#D4AF37]">S/</code>) y cuenta regresiva.
+        </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Create Event Form -->
+        <div class="card-christmas rounded-3xl p-6 space-y-4 h-fit">
+            <h2 class="text-lg font-bold text-[#D4AF37]">➕ Crear Nuevo Evento</h2>
+
+            <form action="{{ route('admin.events.store') }}" method="POST" class="space-y-3.5 text-xs">
+                @csrf
+                <div>
+                    <label class="block font-bold uppercase text-[#D4AF37] mb-1">Nombre del Evento *</label>
+                    <input
+                        type="text"
+                        name="name"
+                        required
+                        placeholder="Ej. Intercambio Navideño Familia Valentín Sulca {{ date('Y') }}"
+                        class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm text-white"
+                    >
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Tipo de Celebración</label>
+                        <select name="event_type" class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white">
+                            <option value="christmas">🎄 Navidad</option>
+                            <option value="secret_santa">🎁 Amigo Secreto</option>
+                            <option value="new_year">🥂 Año Nuevo</option>
+                            <option value="birthday">🎂 Cumpleaños</option>
+                            <option value="mothers_day">🌹 Día de la Madre</option>
+                            <option value="fathers_day">👔 Día del Padre</option>
+                            <option value="family_gathering">👨‍👩‍👧‍👦 Reunión Familiar</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Fecha Celebración *</label>
+                        <input
+                            type="datetime-local"
+                            name="celebration_date"
+                            required
+                            value="{{ date('Y') }}-12-24T21:00"
+                            class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white"
+                        >
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Presupuesto Mín. (S/) *</label>
+                        <input type="number" step="0.01" min="0" name="min_budget" value="50.00" required class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Presupuesto Máx. (S/) *</label>
+                        <input type="number" step="0.01" min="0" name="max_budget" value="150.00" required class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold uppercase text-[#D4AF37] mb-1">Descripción / Mensaje Navideño</label>
+                    <textarea name="description" rows="3" placeholder="Indicaciones para la entrega de regalos en Nochebuena..." class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2 text-sm text-white"></textarea>
+                </div>
+
+                <div class="rounded-xl bg-[#101A18]/80 border border-[#D4AF37]/30 p-3 text-[11px] text-white/75">
+                    🛡️ <strong class="text-[#D4AF37]">Regla activa por defecto:</strong> Padres e hijos no pueden regalarse entre sí. Podrás ajustar todas las reglas en la pestaña de Restricciones.
+                </div>
+
+                <button type="submit" class="w-full py-3 rounded-xl bg-[#A82032] border border-[#D4AF37] text-white font-bold text-sm shadow-lg hover:brightness-110 transition">
+                    Crear Evento Familiar
+                </button>
+            </form>
+        </div>
+
+        <!-- Events List -->
+        <div class="lg:col-span-2 space-y-4">
+            @forelse ($events as $event)
+                <div class="card-christmas rounded-3xl p-6 space-y-4">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 class="text-xl font-extrabold text-white">{{ $event->name }}</h3>
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-[#123D32] border border-[#D4AF37] text-[#D4AF37]">
+                                    {{ $event->status }}
+                                </span>
+                            </div>
+                            <p class="text-xs text-white/70 mt-1">{{ $event->description ?: 'Sin descripción adicional.' }}</p>
+
+                            <div class="flex flex-wrap gap-4 mt-3 text-xs text-white/85">
+                                <span>📅 <strong>Celebración:</strong> {{ $event->celebration_date?->format('d/m/Y H:i') }}</span>
+                                <span>💰 <strong>Presupuesto:</strong> S/ {{ number_format((float) $event->min_budget, 2) }} — S/ {{ number_format((float) $event->max_budget, 2) }}</span>
+                                <span>👥 <strong>Confirmados:</strong> {{ $event->confirmed_participants_count }} / {{ $event->participants_count }}</span>
+                                <span>🎁 <strong>Revelados:</strong> {{ $event->revealed_participants_count }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Event Workflow Buttons -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[#D4AF37]/20 text-xs">
+                        <a href="{{ route('admin.events.participants', $event) }}" class="py-2.5 px-3 rounded-xl bg-[#123D32] border border-[#D4AF37]/40 text-center font-bold text-white hover:border-[#D4AF37] transition">
+                            1. Participantes y Códigos
+                        </a>
+                        <a href="{{ route('admin.events.restrictions', $event) }}" class="py-2.5 px-3 rounded-xl bg-[#123D32] border border-[#D4AF37]/40 text-center font-bold text-white hover:border-[#D4AF37] transition">
+                            2. Reglas y Simulador
+                        </a>
+                        <a href="{{ route('admin.events.draw', $event) }}" class="py-2.5 px-3 rounded-xl bg-[#A82032] border border-[#D4AF37] text-center font-bold text-white hover:brightness-110 transition">
+                            3. Ejecutar Sorteo
+                        </a>
+                        <a href="{{ route('admin.events.results', $event) }}" class="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-[#101A18] text-center font-extrabold hover:bg-[#F3D36B] transition">
+                            4. Resultados y Hash
+                        </a>
+                    </div>
+
+                    <!-- Edit Event Details Collapsible -->
+                    <details class="text-xs pt-1">
+                        <summary class="cursor-pointer text-[#D4AF37] font-semibold">✏️ Editar configuración del evento</summary>
+                        <form action="{{ route('admin.events.update', $event) }}" method="POST" class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            @csrf
+                            @method('PUT')
+                            <div class="sm:col-span-2">
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Nombre</label>
+                                <input type="text" name="name" value="{{ $event->name }}" required class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Estado</label>
+                                <select name="status" class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
+                                    @foreach (['draft', 'open', 'ready', 'drawn', 'celebrating', 'finished', 'cancelled'] as $st)
+                                        <option value="{{ $st }}" @selected($event->status === $st)>{{ $st }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Fecha Celebración</label>
+                                <input type="datetime-local" name="celebration_date" value="{{ $event->celebration_date?->format('Y-m-d\TH:i') }}" required class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Mín. S/</label>
+                                <input type="number" step="0.01" name="min_budget" value="{{ $event->min_budget }}" required class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Máx. S/</label>
+                                <input type="number" step="0.01" name="max_budget" value="{{ $event->max_budget }}" required class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
+                            </div>
+                            <div class="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <button type="submit" class="px-4 py-2 rounded-lg bg-[#D4AF37] text-[#101A18] font-bold">Guardar Cambios</button>
+                            </div>
+                        </form>
+                        <form action="{{ route('admin.events.destroy', $event) }}" method="POST" class="mt-3 pt-3 border-t border-white/10 text-right" onsubmit="return confirm('¿Seguro que deseas eliminar el evento «{{ addslashes($event->name) }}»?')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#A82032]/90 hover:bg-[#A82032] border border-[#D4AF37]/40 text-white font-bold transition">
+                                🗑 Eliminar Evento
+                            </button>
+                        </form>
+                    </details>
+                </div>
+            @empty
+                <div class="card-christmas rounded-3xl p-8 text-center text-sm text-white/70">
+                    No hay eventos registrados aún. Crea el primero usando el formulario de la izquierda.
+                </div>
+            @endforelse
+        </div>
+    </div>
+</div>
+@endsection
