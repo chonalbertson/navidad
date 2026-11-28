@@ -11,6 +11,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\ParticipantAccessController;
 use App\Http\Controllers\ParticipantPortalController;
+use App\Http\Controllers\PublicMemberDirectoryUpdateController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -39,6 +40,10 @@ Route::get('/portal/ingresar', [ParticipantAccessController::class, 'show'])->na
 Route::post('/portal/ingresar', [ParticipantAccessController::class, 'authenticate'])->name('portal.login.submit');
 
 Route::post('/participant/logout', [ParticipantAccessController::class, 'logout'])->name('participant.logout');
+
+Route::get('/actualizar-integrantes', [PublicMemberDirectoryUpdateController::class, 'index'])->name('public.members-update.index');
+Route::get('/actualizar-integrantes/{member}', [PublicMemberDirectoryUpdateController::class, 'show'])->name('public.members-update.show');
+Route::post('/actualizar-integrantes/{member}', [PublicMemberDirectoryUpdateController::class, 'update'])->name('public.members-update.update');
 
 /*
 |--------------------------------------------------------------------------

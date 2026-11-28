@@ -73,6 +73,14 @@
             </button>
         </form>
 
+        <a
+            href="{{ route('home') }}"
+            class="w-full py-2.5 rounded-xl bg-[#101A18]/70 border border-[#D4AF37]/35 text-xs font-bold text-[#D4AF37] hover:border-[#D4AF37] hover:bg-[#101A18] transition flex items-center justify-center gap-2"
+        >
+            <span>←</span>
+            <span>Regresar al inicio</span>
+        </a>
+
         <p class="text-[11px] text-white/55">
             🔒 Tu acceso es estrictamente personal y cifrado. Nadie más en la familia puede ver a quién te tocó regalar.
         </p>

@@ -212,13 +212,195 @@
         animation: cursor-drift 0.85s ease-out forwards;
     }
 
+    /* Adornos colgantes interactivos */
+    @keyframes ornament-swing {
+        0%, 100% { transform: rotate(-5deg); }
+        50% { transform: rotate(5deg); }
+    }
+    @keyframes bauble-glow {
+        0%, 100% { box-shadow: 0 0 10px 1px var(--glow, rgba(212, 175, 55, 0.5)), inset 0 -2px 4px rgba(0, 0, 0, 0.35); }
+        50% { box-shadow: 0 0 20px 4px var(--glow, rgba(212, 175, 55, 0.8)), inset 0 -2px 4px rgba(0, 0, 0, 0.35); }
+    }
+    .hanging-ornament {
+        position: absolute;
+        top: 0;
+        transform-origin: top center;
+        animation: ornament-swing 4.5s ease-in-out infinite;
+        pointer-events: none;
+    }
+    .hanging-ornament::before {
+        content: '';
+        display: block;
+        width: 1px;
+        margin: 0 auto;
+        height: var(--string, 60px);
+        background: linear-gradient(to bottom, rgba(212, 175, 55, 0.1), rgba(212, 175, 55, 0.85));
+    }
+    .hanging-bauble {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--size, 22px);
+        height: var(--size, 22px);
+        border-radius: 9999px;
+        pointer-events: auto;
+        cursor: pointer;
+        padding: 0;
+        background: radial-gradient(circle at 30% 25%, #ffffff 0%, var(--bauble, #A82032) 42%, rgba(0, 0, 0, 0.55) 100%);
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        animation: bauble-glow 3s ease-in-out infinite;
+        transition: transform 0.2s ease;
+    }
+    .hanging-bauble:hover {
+        transform: scale(1.3);
+    }
+
+    /* Chimenea: resplandor y brasas */
+    @keyframes fireplace-flicker {
+        0%, 100% { opacity: 0.45; transform: scale(1); }
+        25% { opacity: 0.8; transform: scale(1.06); }
+        50% { opacity: 0.58; transform: scale(0.98); }
+        75% { opacity: 0.88; transform: scale(1.04); }
+    }
+    .fireplace-glow {
+        position: fixed;
+        bottom: -50px;
+        width: 280px;
+        height: 210px;
+        z-index: 2;
+        pointer-events: none;
+        background: radial-gradient(ellipse at 50% 100%, rgba(255, 138, 46, 0.5), rgba(255, 84, 20, 0.18) 45%, transparent 72%);
+        filter: blur(18px);
+        animation: fireplace-flicker 3.6s ease-in-out infinite;
+    }
+    .fireplace-glow.left { left: -70px; }
+    .fireplace-glow.right { right: -70px; animation-delay: -1.3s; }
+
+    @keyframes ember-rise {
+        0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.6); }
+        12% { opacity: 1; }
+        100% { opacity: 0; transform: translate3d(var(--ex, 10px), -150px, 0) scale(1.2); }
+    }
+    .ember {
+        position: fixed;
+        bottom: 30px;
+        z-index: 3;
+        width: 3px;
+        height: 3px;
+        border-radius: 9999px;
+        background: #FFB347;
+        box-shadow: 0 0 8px 2px rgba(255, 140, 40, 0.85);
+        pointer-events: none;
+        animation: ember-rise linear infinite;
+    }
+
+    /* Modo tormenta de nieve */
+    #storm-snow { display: none; }
+    .snow-storm #storm-snow { display: block; }
+    .snow-storm .snowflake { animation-duration: 3s !important; opacity: 0.9 !important; }
+    .storm-flake { animation: snow-fall linear infinite; }
+
+    /* Salpicadura de bola de nieve */
+    @keyframes snow-splash {
+        0% { opacity: 1; transform: translate(-50%, -50%) translate(0, 0) scale(0.4); }
+        100% { opacity: 0; transform: translate(-50%, -50%) translate(var(--sx), var(--sy)) scale(0.15); }
+    }
+    .snow-splash-dot {
+        position: fixed;
+        z-index: 58;
+        width: 6px;
+        height: 6px;
+        border-radius: 9999px;
+        background: #ffffff;
+        box-shadow: 0 0 8px 2px rgba(255, 255, 255, 0.7);
+        pointer-events: none;
+        animation: snow-splash 0.8s ease-out forwards;
+    }
+
+    /* Regalo sorpresa */
+    @keyframes gift-bob {
+        0%, 100% { transform: translateY(0) rotate(-2deg); }
+        50% { transform: translateY(-6px) rotate(2deg); }
+    }
+    .gift-launcher {
+        position: fixed;
+        left: 14px;
+        bottom: 16px;
+        z-index: 45;
+        width: 52px;
+        height: 52px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 26px;
+        background: linear-gradient(135deg, #A82032, #7A1524);
+        border: 2px solid #D4AF37;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45), 0 0 18px rgba(212, 175, 55, 0.35);
+        cursor: pointer;
+        animation: gift-bob 3.4s ease-in-out infinite;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .gift-launcher:hover {
+        transform: scale(1.1) rotate(-4deg);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5), 0 0 26px rgba(212, 175, 55, 0.55);
+    }
+    .gift-message-card {
+        position: fixed;
+        left: 78px;
+        bottom: 18px;
+        z-index: 46;
+        max-width: 240px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: rgba(16, 26, 24, 0.95);
+        border: 1px solid rgba(212, 175, 55, 0.6);
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+        pointer-events: none;
+        transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    .gift-message-card.is-open {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+    }
+
+    /* Fuegos artificiales del contador */
+    @keyframes firework-text {
+        0% { opacity: 0; transform: scale(0.7); }
+        15%, 70% { opacity: 1; transform: scale(1); }
+        100% { opacity: 0; transform: scale(1.1); }
+    }
+    .firework-banner {
+        position: fixed;
+        left: 50%;
+        top: 30%;
+        z-index: 70;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+        text-align: center;
+        animation: firework-text 5s ease-in-out forwards;
+    }
+
+    .parallax-target {
+        transition: transform 0.35s ease-out;
+        will-change: transform;
+    }
+
     @media (prefers-reduced-motion: reduce) {
         .aurora,
         .shooting-star,
         .sleigh,
         .floating-ornament,
         .countdown-card,
-        .countdown-card::after {
+        .countdown-card::after,
+        .hanging-ornament,
+        .hanging-bauble,
+        .fireplace-glow,
+        .ember,
+        .gift-launcher {
             animation: none !important;
         }
         .shooting-star,
@@ -232,9 +414,10 @@
     <!-- Full-Screen Christmas Tree PNG Backdrop (covers entire mobile viewport) -->
     <div aria-hidden="true" class="pointer-events-none fixed inset-0 z-0 flex items-center justify-center overflow-hidden">
         <img
+            id="tree-parallax-image"
             src="{{ asset('images/christmas-tree-bg.png') }}"
             alt="Árbol de Navidad"
-            class="w-full h-full object-cover object-center sm:object-contain"
+            class="parallax-target w-full h-full object-cover object-center sm:object-contain"
         >
         <div
             class="absolute inset-0"
@@ -309,9 +492,102 @@
     <!-- Banco de nieve inferior -->
     <div aria-hidden="true" class="snow-bank"></div>
 
+    <!-- Adornos colgantes interactivos -->
+    <div class="hidden sm:block pointer-events-none fixed inset-x-0 top-0 z-[12] h-40">
+        @php
+            $hangingBaubles = [
+                [4, 74, 26, '#A82032'],
+                [13, 96, 20, '#D4AF37'],
+                [25, 62, 24, '#22C55E'],
+                [76, 68, 22, '#D4AF37'],
+                [88, 92, 26, '#A82032'],
+                [96, 58, 18, '#E11D48'],
+            ];
+        @endphp
+        @foreach ($hangingBaubles as $bi => [$bLeft, $bString, $bSize, $bColor])
+            <div
+                class="hanging-ornament"
+                style="
+                    left: {{ $bLeft }}%;
+                    animation-delay: -{{ $bi * 0.7 }}s;
+                    --string: {{ $bString }}px;
+                "
+            >
+                <button
+                    type="button"
+                    class="hanging-bauble"
+                    style="
+                        --size: {{ $bSize }}px;
+                        --bauble: {{ $bColor }};
+                        --glow: {{ $bColor }}aa;
+                        animation-delay: -{{ $bi * 0.5 }}s;
+                    "
+                    onclick="window.triggerChristmasMagic(event)"
+                    aria-label="Adorno navideño {{ $bi + 1 }}"
+                    title="¡Toca el adorno!"
+                ></button>
+            </div>
+        @endforeach
+    </div>
+
+    <!-- Chimenea: resplandor cálido y brasas -->
+    <div aria-hidden="true" class="fireplace-glow left"></div>
+    <div aria-hidden="true" class="fireplace-glow right"></div>
+    @for ($em = 0; $em < 14; $em++)
+        @php
+            $isRight = $em % 2 === 1;
+            $emberLeft = $isRight ? 92 + ($em % 3) * 2.4 : 2 + ($em % 3) * 2.4;
+        @endphp
+        <span
+            aria-hidden="true"
+            class="ember"
+            style="
+                left: {{ $emberLeft }}%;
+                animation-duration: {{ 2.8 + ($em % 5) * 0.7 }}s;
+                animation-delay: -{{ ($em * 0.45) }}s;
+                --ex: {{ ($em % 2 === 0 ? 1 : -1) * (6 + ($em % 4) * 5) }}px;
+            "
+        ></span>
+    @endfor
+
+    <!-- Capa extra de nieve para el modo tormenta -->
+    <div id="storm-snow" aria-hidden="true" class="pointer-events-none fixed inset-0 z-40 overflow-hidden">
+        @for ($sn = 0; $sn < 50; $sn++)
+            <div
+                class="storm-flake absolute text-white select-none"
+                style="
+                    left: {{ ($sn * 8.3 + ($sn % 5) * 2.1) % 100 }}%;
+                    font-size: {{ 10 + ($sn % 5) * 3 }}px;
+                    opacity: 0.85;
+                    text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+                    animation-duration: {{ 2.4 + ($sn % 6) * 0.35 }}s;
+                    animation-delay: -{{ ($sn * 0.27) }}s;
+                "
+            >{{ ['❄', '❅', '❆', '•', '✦'][$sn % 5] }}</div>
+        @endfor
+    </div>
+
+    <!-- Regalo sorpresa con mensaje -->
+    <button
+        type="button"
+        id="gift-launcher"
+        class="gift-launcher"
+        aria-label="Abrir regalo sorpresa"
+        title="¡Ábreme!"
+    >🎁</button>
+    <div id="gift-message-card" class="gift-message-card" role="status" aria-live="polite">
+        <p id="gift-message-text" class="text-sm text-white/90 leading-snug"></p>
+    </div>
+
+    <!-- Banner de fuegos artificiales -->
+    <div id="firework-banner" class="firework-banner hidden">
+        <p class="text-3xl sm:text-5xl font-extrabold text-gold-gradient drop-shadow-[0_4px_20px_rgba(0,0,0,0.8)]">🎉 ¡Feliz Navidad! 🎄</p>
+        <p class="mt-2 text-sm sm:text-base text-white/90">Que la magia llegue a toda la familia</p>
+    </div>
+
     <!-- Interactive Blinking Lights Overlay (prenden y apagan sobre el árbol) -->
     <div id="interactive-tree-wrapper" class="pointer-events-none fixed inset-0 z-0 flex justify-center">
-        <div class="relative w-full max-w-[460px] h-full">
+        <div class="parallax-target relative w-full max-w-[460px] h-full">
             @php
                 // [left%, top%, color, sizePx, delaySec]
                 $treeLights = [
@@ -392,15 +668,27 @@
             <p class="text-[11px] sm:text-xs uppercase tracking-[0.16em] sm:tracking-[0.2em] text-[#F3D36B] font-bold drop-shadow">
                 ⏳ {{ $upcomingEvent->name ?? 'Nochebuena Familiar' }}
             </p>
-            <button
-                type="button"
-                id="tree-lights-mode-btn"
-                onclick="window.cycleTreeLightsMode(event)"
-                class="px-3 py-1 rounded-full border border-[#D4AF37]/50 text-[11px] font-bold text-[#F3D36B] hover:border-[#D4AF37] transition"
-                style="background: rgba(10, 20, 17, 0.45);"
-            >
-                ✨ Luces: Clásico
-            </button>
+            <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+                <button
+                    type="button"
+                    id="tree-lights-mode-btn"
+                    onclick="window.cycleTreeLightsMode(event)"
+                    class="px-3 py-1 rounded-full border border-[#D4AF37]/50 text-[11px] font-bold text-[#F3D36B] hover:border-[#D4AF37] transition"
+                    style="background: rgba(10, 20, 17, 0.45);"
+                >
+                    ✨ Luces: Clásico
+                </button>
+                <button
+                    type="button"
+                    id="snow-mode-btn"
+                    onclick="window.toggleSnowStorm(event)"
+                    class="px-3 py-1 rounded-full border border-[#D4AF37]/50 text-[11px] font-bold text-[#F3D36B] hover:border-[#D4AF37] transition"
+                    style="background: rgba(10, 20, 17, 0.45);"
+                    aria-pressed="false"
+                >
+                    ❄ Que nieve
+                </button>
+            </div>
         </div>
 
         <div id="landing-countdown" data-target="{{ $targetIso }}" class="countdown-horizontal mt-2 sm:mt-3">
@@ -429,6 +717,7 @@
         const container = document.getElementById('landing-countdown');
         if (container) {
             const targetTime = new Date(container.dataset.target).getTime();
+            let celebrated = false;
 
             function updateTimer() {
                 const now = Date.now();
@@ -442,6 +731,15 @@
                 document.getElementById('cd-hours').textContent = String(hours).padStart(2, '0');
                 document.getElementById('cd-minutes').textContent = String(minutes).padStart(2, '0');
                 document.getElementById('cd-seconds').textContent = String(seconds).padStart(2, '0');
+
+                if (diff === 0 && !celebrated) {
+                    celebrated = true;
+                    setTimeout(() => {
+                        if (typeof window.celebrateChristmas === 'function') {
+                            window.celebrateChristmas();
+                        }
+                    }, 300);
+                }
             }
 
             updateTimer();
@@ -552,6 +850,133 @@
                 '#F3D36B'
             );
         }, 9000);
+
+        // Modo tormenta de nieve
+        window.toggleSnowStorm = function (event) {
+            const active = !document.body.classList.contains('snow-storm');
+            document.body.classList.toggle('snow-storm', active);
+
+            const btn = document.getElementById('snow-mode-btn');
+            if (btn) {
+                btn.textContent = active ? '🌤️ Calmar nieve' : '❄ Que nieve';
+                btn.setAttribute('aria-pressed', String(active));
+            }
+            if (active) {
+                window.triggerChristmasMagic(event);
+            }
+        };
+
+        // Salpicadura de bola de nieve al hacer clic en el fondo
+        window.snowSplashAt = function (x, y) {
+            for (let i = 0; i < 10; i++) {
+                const dot = document.createElement('span');
+                dot.className = 'snow-splash-dot';
+                dot.style.left = `${x}px`;
+                dot.style.top = `${y}px`;
+                const angle = (Math.PI * 2 * i) / 10 + Math.random() * 0.4;
+                const dist = 18 + Math.random() * 40;
+                dot.style.setProperty('--sx', `${Math.round(Math.cos(angle) * dist)}px`);
+                dot.style.setProperty('--sy', `${Math.round(Math.sin(angle) * dist)}px`);
+                document.body.appendChild(dot);
+                setTimeout(() => dot.remove(), 820);
+            }
+        };
+
+        document.addEventListener('click', (event) => {
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                return;
+            }
+            if (event.target.closest('a, button, input, textarea, select, label, .tree-blink-bulb')) {
+                return;
+            }
+            window.snowSplashAt(event.clientX, event.clientY);
+        }, { passive: true });
+
+        // Parallax suave del árbol y sus luces
+        const parallaxImage = document.getElementById('tree-parallax-image');
+        const parallaxLights = document.querySelector('#interactive-tree-wrapper .parallax-target');
+        if (
+            parallaxImage &&
+            parallaxLights &&
+            window.matchMedia('(pointer: fine)').matches &&
+            !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) {
+            let frame = null;
+            let offsetX = 0;
+            let offsetY = 0;
+
+            const applyParallax = () => {
+                frame = null;
+                const transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
+                parallaxImage.style.transform = transform;
+                parallaxLights.style.transform = transform;
+            };
+
+            window.addEventListener('pointermove', (event) => {
+                offsetX = (event.clientX / window.innerWidth - 0.5) * -22;
+                offsetY = (event.clientY / window.innerHeight - 0.5) * -14;
+                if (!frame) {
+                    frame = requestAnimationFrame(applyParallax);
+                }
+            }, { passive: true });
+
+            window.addEventListener('pointerleave', () => {
+                offsetX = 0;
+                offsetY = 0;
+                applyParallax();
+            });
+        }
+
+        // Regalo sorpresa con mensaje navideño
+        const giftMessages = [
+            'Que la magia de la Navidad llene de alegría tu hogar. 🎄',
+            'El mejor regalo es compartir en familia. ❤️',
+            'Que nunca te falte un deseo por cumplir. ⭐',
+            '¡Ho, ho, ho! Papá Noel ya tiene tu nombre en su lista. 🎅',
+            'Que esta Navidad esté llena de abrazos y buenos momentos. ✨',
+            'Un año más juntos, un recuerdo más para el corazón. 🎁',
+        ];
+        const giftLauncher = document.getElementById('gift-launcher');
+        const giftCard = document.getElementById('gift-message-card');
+        const giftText = document.getElementById('gift-message-text');
+        let giftTimer = null;
+
+        if (giftLauncher && giftCard && giftText) {
+            giftLauncher.addEventListener('click', (event) => {
+                giftText.textContent = giftMessages[Math.floor(Math.random() * giftMessages.length)];
+                giftCard.classList.add('is-open');
+                window.triggerChristmasMagic(event);
+
+                clearTimeout(giftTimer);
+                giftTimer = setTimeout(() => giftCard.classList.remove('is-open'), 6500);
+            });
+        }
+
+        // Fuegos artificiales cuando el contador llega a cero
+        window.celebrateChristmas = function () {
+            const banner = document.getElementById('firework-banner');
+            if (banner) {
+                banner.classList.remove('hidden');
+                banner.style.animation = 'none';
+                void banner.offsetWidth;
+                banner.style.animation = 'firework-text 5s ease-in-out forwards';
+                setTimeout(() => banner.classList.add('hidden'), 5200);
+            }
+
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                return;
+            }
+
+            const colors = ['#F3D36B', '#E11D48', '#34D399', '#38BDF8', '#F472B6', '#FFFFFF'];
+            for (let i = 0; i < 12; i++) {
+                setTimeout(() => {
+                    window.sparkleAtPoint({
+                        clientX: window.innerWidth * (0.15 + Math.random() * 0.7),
+                        clientY: window.innerHeight * (0.15 + Math.random() * 0.45),
+                    }, colors[i % colors.length]);
+                }, i * 420);
+            }
+        };
     })();
 </script>
 @endsection
