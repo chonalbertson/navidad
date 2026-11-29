@@ -38,7 +38,7 @@
             @php
                 $fullName = trim(($member->first_name ?? '') . ' ' . ($member->last_name ?? ''));
                 $searchText = mb_strtolower(trim($fullName . ' ' . ($member->nickname ?? '') . ' ' . ($member->dni ?? '')), 'UTF-8');
-                $photoUrl = route('media.member-photo', ['family' => $family->id, 'member' => $member->id]);
+                $photoUrl = route('public.members-update.photo', ['member' => $member->id]);
             @endphp
 
             <article

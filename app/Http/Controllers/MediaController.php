@@ -67,6 +67,14 @@ class MediaController extends Controller
             abort(403, 'No tiene autorización para ver fotografías de esta familia.');
         }
 
+        return self::streamMemberPhoto($member);
+    }
+
+    /**
+     * Stream a family member's stored photo or fallback SVG avatar.
+     */
+    public static function streamMemberPhoto(FamilyMember $member): Response
+    {
         if (! empty($member->photo_path)) {
             foreach ([MediaService::DEFAULT_DISK, 'public'] as $disk) {
                 if (Storage::disk($disk)->exists($member->photo_path)) {

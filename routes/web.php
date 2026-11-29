@@ -43,6 +43,7 @@ Route::post('/participant/logout', [ParticipantAccessController::class, 'logout'
 
 Route::get('/actualizar-integrantes', [PublicMemberDirectoryUpdateController::class, 'index'])->name('public.members-update.index');
 Route::get('/actualizar-integrantes/{member}', [PublicMemberDirectoryUpdateController::class, 'show'])->name('public.members-update.show');
+Route::get('/actualizar-integrantes/{member}/photo', [PublicMemberDirectoryUpdateController::class, 'photo'])->name('public.members-update.photo');
 Route::post('/actualizar-integrantes/{member}', [PublicMemberDirectoryUpdateController::class, 'update'])->name('public.members-update.update');
 
 /*

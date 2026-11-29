@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class PublicMemberDirectoryUpdateController extends Controller
 {
@@ -36,6 +37,20 @@ class PublicMemberDirectoryUpdateController extends Controller
             'family' => $family,
             'members' => $members,
         ]);
+    }
+
+    /**
+     * Stream a member's photo or fallback SVG avatar for the public directory page.
+     */
+    public function photo(FamilyMember $member): Response
+    {
+        $family = $this->resolvePublicFamily();
+
+        if ((int) $member->family_id !== (int) $family->id) {
+            abort(403, 'Este integrante pertenece a otra familia.');
+        }
+
+        return MediaController::streamMemberPhoto($member);
     }
 
     /**
@@ -194,8 +209,7 @@ class PublicMemberDirectoryUpdateController extends Controller
             'bio' => $member->bio,
             'wishlist_items' => $wishlistText,
             'generation_level' => $member->generation_level,
-            'photo_url' => route('media.member-photo', [
-                'family' => $family->id,
+            'photo_url' => route('public.members-update.photo', [
                 'member' => $member->id,
             ]),
         ];
