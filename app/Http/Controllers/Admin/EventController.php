@@ -13,6 +13,7 @@ use App\Models\FamilyMember;
 use App\Services\AccessCodeService;
 use App\Services\AuditService;
 use App\Services\EventService;
+use App\Services\FamilyMemberExcelService;
 use App\Services\GiftDrawFeasibilityService;
 use App\Services\GiftDrawService;
 use App\Services\NotificationService;
@@ -21,8 +22,10 @@ use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class EventController extends Controller
 {
@@ -851,6 +854,120 @@ class EventController extends Controller
             'activeDraw' => $activeDraw,
             'allDraws' => $allDraws,
             'participationStats' => $participationStats,
+        ]);
+    }
+
+    /**
+     * Reset an event's draw after explicit 'reseteo' keyword confirmation.
+     */
+    public function resetDraw(
+        Request $request,
+        Event $event,
+        GiftDrawService $giftDrawService,
+        AuditService $auditService,
+    ): RedirectResponse {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $confirmation = mb_strtolower(trim((string) $request->input('confirmation', '')));
+        if ($confirmation !== 'reseteo') {
+            return redirect()->back()->withErrors([
+                'reset' => 'Para resetear el sorteo debes escribir exactamente la palabra "reseteo".',
+            ]);
+        }
+
+        if ($event->activeDraw !== null) {
+            $giftDrawService->annulDraw(
+                $event->activeDraw,
+                $request->user(),
+                'Reseteo manual confirmado por el administrador.'
+            );
+        }
+
+        EventParticipant::query()
+            ->where('family_id', $family->id)
+            ->where('event_id', $event->id)
+            ->update([
+                'has_revealed' => false,
+                'first_revealed_at' => null,
+                'reveal_count' => 0,
+            ]);
+
+        $restrictionSettings = array_merge(
+            is_array($event->restriction_settings) ? $event->restriction_settings : [],
+            [
+                'forbid_parent_child' => true,
+                'forbid_spouses' => true,
+                'forbid_siblings' => true,
+            ]
+        );
+
+        $event->update([
+            'status' => EventService::STATUS_READY,
+            'is_locked' => false,
+            'restriction_settings' => $restrictionSettings,
+        ]);
+
+        $auditService->log(
+            action: 'draw.reset',
+            auditable: $event,
+            newValues: ['status' => EventService::STATUS_READY],
+            familyId: $family->id,
+            userId: $request->user()?->id,
+        );
+
+        return redirect()->route('admin.events')
+            ->with('status', "El sorteo de \"{$event->name}\" fue reseteado correctamente. Ya puedes volver a sortear.");
+    }
+
+    /**
+     * Export the active draw assignments as an Excel (.xlsx) file.
+     */
+    public function exportResultsExcel(
+        Request $request,
+        Event $event,
+        FamilyMemberExcelService $excelService,
+    ): BinaryFileResponse|RedirectResponse {
+        $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $activeDraw = $event->activeDraw()
+            ->with(['assignments.giverMember', 'assignments.receiverMember'])
+            ->first();
+
+        if ($activeDraw === null) {
+            return redirect()->route('admin.events.results', $event)
+                ->withErrors(['results' => 'No hay un sorteo activo para exportar a Excel.']);
+        }
+
+        $filePath = $excelService->exportDrawResultsToXlsx($event, $activeDraw);
+        $fileName = 'resultados-'.Str::slug($event->name ?: 'sorteo').'-v'.$activeDraw->version_number.'.xlsx';
+
+        return response()->download(
+            $filePath,
+            $fileName,
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+        )->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Render a print-ready Christmas PDF view of the active draw assignments.
+     */
+    public function exportResultsPdf(Request $request, Event $event): View|RedirectResponse
+    {
+        $family = $this->assertEventBelongsToActiveFamily($request, $event);
+
+        $activeDraw = $event->activeDraw()
+            ->with(['assignments.giverMember', 'assignments.receiverMember'])
+            ->first();
+
+        if ($activeDraw === null) {
+            return redirect()->route('admin.events.results', $event)
+                ->withErrors(['results' => 'No hay un sorteo activo para generar el PDF.']);
+        }
+
+        return view('admin.events.results-pdf', [
+            'family' => $family,
+            'event' => $event,
+            'activeDraw' => $activeDraw,
         ]);
     }
 

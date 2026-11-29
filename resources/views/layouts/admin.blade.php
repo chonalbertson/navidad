@@ -142,10 +142,7 @@
                 <span>🎄</span> <span>6. Eventos Celebración</span>
             </a>
             <a href="{{ $latestEvent ? route('admin.events.participants', $latestEvent) : route('admin.events') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.events.participants*') ? 'bg-[#A82032] text-white font-semibold shadow' : 'text-white/80 hover:bg-[#123D32] hover:text-white' }}">
-                <span>🙋‍♂️</span> <span>8. Participantes</span>
-            </a>
-            <a href="{{ $latestEvent ? route('admin.events.participants', $latestEvent).'#codigos-secretos' : route('admin.settings', ['tab' => 'codes']) }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-white/80 hover:bg-[#123D32] hover:text-white transition">
-                <span>🔑</span> <span>9. Códigos Secretos</span>
+                <span>🙋‍♂️</span> <span>7. Participantes</span>
             </a>
             <a href="{{ $latestEvent ? route('admin.events.restrictions', $latestEvent) : route('admin.events') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.events.restrictions*') ? 'bg-[#A82032] text-white font-semibold shadow' : 'text-white/80 hover:bg-[#123D32] hover:text-white' }}">
                 <span>🛡️</span> <span>10. Restricciones y Simulador</span>

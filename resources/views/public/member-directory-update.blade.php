@@ -1,26 +1,17 @@
 @extends('layouts.public')
 
 @section('content')
-<div class="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
-    <!-- Top Header & Live Search Card -->
-    <section class="card-christmas rounded-3xl p-5 sm:p-8 shadow-2xl space-y-5">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div class="space-y-1">
-                <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#D4AF37]">
-                    <span>🎄</span>
-                    <span>{{ $family->name ?? 'Familia Valentín Sulca' }}</span>
-                </span>
-                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                    Actualización de Datos Familiares
-                </h1>
-                <p class="text-xs sm:text-sm text-white/75">
-                    Busca tu nombre o DNI, despliega tu ficha y actualiza tus datos para el directorio familiar navideño.
-                </p>
-            </div>
-            <div class="shrink-0 self-start sm:self-center rounded-2xl bg-[#101A18]/80 border border-[#D4AF37]/35 px-3.5 py-2 text-center">
-                <span class="block text-lg sm:text-xl font-extrabold text-[#D4AF37]" id="visible-members-count">{{ $members->count() }}</span>
-                <span class="block text-[10px] uppercase tracking-wider text-white/65">Integrantes</span>
-            </div>
+<div class="max-w-3xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-3.5 sm:space-y-4">
+    <!-- Compact Header & Live Search Card -->
+    <section class="card-christmas rounded-2xl p-3.5 sm:p-4 shadow-lg space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-1.5 truncate">
+                <span>🎄</span>
+                <span class="truncate">Actualizar Integrantes</span>
+            </h1>
+            <span class="shrink-0 px-2.5 py-0.5 rounded-full bg-[#101A18]/85 border border-[#D4AF37]/40 text-[11px] font-bold text-[#D4AF37]">
+                <span id="visible-members-count">{{ $members->count() }}</span> fam.
+            </span>
         </div>
 
         <div class="relative">
@@ -29,8 +20,8 @@
                 id="member-search-input"
                 type="search"
                 autocomplete="off"
-                placeholder="🔍 Buscar tu nombre o DNI..."
-                class="w-full rounded-2xl bg-[#101A18]/90 border border-[#D4AF37]/40 px-4 py-3 text-sm sm:text-base text-white placeholder:text-white/50 focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/30 transition"
+                placeholder="🔍 Buscar nombre o DNI..."
+                class="w-full rounded-xl bg-[#101A18]/90 border border-[#D4AF37]/40 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-white/50 focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/30 transition"
             >
         </div>
     </section>
@@ -121,13 +112,13 @@
                     <div data-fetch-error class="hidden rounded-xl bg-[#A82032]/25 border border-[#A82032] px-4 py-3 text-xs sm:text-sm text-white mb-4"></div>
 
                     <!-- Member Update Form -->
-                    <form data-member-form class="hidden space-y-4" enctype="multipart/form-data" novalidate>
+                    <form data-member-form class="hidden space-y-2.5 sm:space-y-3" enctype="multipart/form-data" novalidate>
                         <!-- Inline Submit Feedback -->
-                        <div data-form-feedback class="hidden rounded-xl px-4 py-3 text-xs sm:text-sm"></div>
+                        <div data-form-feedback class="hidden rounded-xl px-3 py-2 text-xs"></div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                                <label for="first_name_{{ $member->id }}" class="block text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1.5">
+                        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem;">
+                            <div class="min-w-0">
+                                <label for="first_name_{{ $member->id }}" class="block text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
                                     Nombres *
                                 </label>
                                 <input
@@ -135,12 +126,12 @@
                                     type="text"
                                     name="first_name"
                                     required
-                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
+                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-2.5 py-2 text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37]"
                                 >
                             </div>
 
-                            <div>
-                                <label for="last_name_{{ $member->id }}" class="block text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1.5">
+                            <div class="min-w-0">
+                                <label for="last_name_{{ $member->id }}" class="block text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
                                     Apellidos *
                                 </label>
                                 <input
@@ -148,14 +139,12 @@
                                     type="text"
                                     name="last_name"
                                     required
-                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
+                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-2.5 py-2 text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37]"
                                 >
                             </div>
-                        </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <div>
-                                <label for="dni_{{ $member->id }}" class="block text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1.5">
+                            <div class="min-w-0">
+                                <label for="dni_{{ $member->id }}" class="block text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
                                     DNI (8 dígitos)
                                 </label>
                                 <input
@@ -166,32 +155,19 @@
                                     minlength="8"
                                     inputmode="numeric"
                                     pattern="[0-9]{8}"
-                                    placeholder="Ej. 12345678"
-                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
+                                    placeholder="12345678"
+                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-2.5 py-2 text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37]"
                                 >
                             </div>
 
-                            <div>
-                                <label for="nickname_{{ $member->id }}" class="block text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1.5">
-                                    Apodo
-                                </label>
-                                <input
-                                    id="nickname_{{ $member->id }}"
-                                    type="text"
-                                    name="nickname"
-                                    placeholder="Ej. Marita"
-                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
-                                >
-                            </div>
-
-                            <div>
-                                <label for="gender_{{ $member->id }}" class="block text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1.5">
+                            <div class="min-w-0">
+                                <label for="gender_{{ $member->id }}" class="block text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
                                     Género
                                 </label>
                                 <select
                                     id="gender_{{ $member->id }}"
                                     name="gender"
-                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
+                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-2.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-[#D4AF37]"
                                 >
                                     <option value="">Seleccionar...</option>
                                     <option value="male">Masculino</option>
@@ -199,70 +175,82 @@
                                     <option value="other">Otro</option>
                                 </select>
                             </div>
-                        </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                                <label for="birth_date_{{ $member->id }}" class="block text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1.5">
-                                    Fecha de nacimiento
+                            <div class="min-w-0">
+                                <label for="birth_date_{{ $member->id }}" class="block text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
+                                    Fecha Nac.
                                 </label>
                                 <input
                                     id="birth_date_{{ $member->id }}"
                                     type="date"
                                     name="birth_date"
                                     style="color-scheme: dark;"
-                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
+                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-2 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-[#D4AF37]"
                                 >
                             </div>
 
-                            <div>
-                                <label for="phone_{{ $member->id }}" class="block text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1.5">
-                                    Celular / WhatsApp
+                            <div class="min-w-0">
+                                <label for="phone_{{ $member->id }}" class="block text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
+                                    Celular
                                 </label>
-                                <input
-                                    id="phone_{{ $member->id }}"
-                                    type="tel"
-                                    name="phone"
-                                    placeholder="Ej. 999888777"
-                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
-                                >
+                                <div class="flex items-center rounded-xl bg-[#101A18] border border-[#D4AF37]/40 overflow-hidden focus-within:border-[#D4AF37]">
+                                    <span class="px-2 py-2 bg-[#123D32] text-[#F3D36B] font-extrabold text-xs border-r border-[#D4AF37]/30 select-none shrink-0">+51</span>
+                                    <input
+                                        id="phone_{{ $member->id }}"
+                                        type="tel"
+                                        name="phone"
+                                        maxlength="9"
+                                        inputmode="numeric"
+                                        oninput="this.value = this.value.replace(/\D/g, '').slice(0, 9)"
+                                        placeholder="970958617"
+                                        class="w-full min-w-0 bg-transparent px-2 py-2 text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
+                                    >
+                                </div>
                             </div>
                         </div>
 
                         <div>
-                            <label for="bio_{{ $member->id }}" class="block text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1.5">
-                                Descripción / Gustos
+                            <label for="wishlist_items_{{ $member->id }}" class="block text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
+                                🎁 Lista de Deseos (se actualiza en el panel)
                             </label>
                             <textarea
-                                id="bio_{{ $member->id }}"
-                                name="bio"
-                                rows="3"
-                                placeholder="Cuéntanos tus gustos, hobbies o ideas de regalo..."
-                                class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37] focus:ring-2 focus:ring-[#D4AF37]/25"
+                                id="wishlist_items_{{ $member->id }}"
+                                name="wishlist_items"
+                                rows="2"
+                                placeholder="Escribe tus deseos (uno por línea, ej. Perfume, Audífonos)..."
+                                class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-2.5 py-2 text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#D4AF37]"
                             ></textarea>
                         </div>
 
-                        <div>
-                            <label for="photo_{{ $member->id }}" class="block text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1.5">
-                                Foto opcional
-                            </label>
-                            <input
-                                id="photo_{{ $member->id }}"
-                                type="file"
-                                name="photo"
-                                accept="image/*"
-                                class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3.5 py-2 text-xs sm:text-sm text-white/80 file:mr-3 file:rounded-lg file:border-0 file:bg-[#D4AF37] file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-[#101A18] hover:file:bg-[#F3D36B] cursor-pointer"
-                            >
-                        </div>
+                        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 pt-1">
+                            <div class="flex-1 min-w-0">
+                                <label for="photo_{{ $member->id }}" class="block text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] mb-1">
+                                    📷 Foto opcional
+                                </label>
+                                <input
+                                    id="photo_{{ $member->id }}"
+                                    type="file"
+                                    name="photo"
+                                    accept="image/*"
+                                    class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-2.5 py-1.5 text-[11px] text-white/80 file:mr-2 file:rounded-lg file:border-0 file:bg-[#D4AF37] file:px-2.5 file:py-1 file:text-[11px] file:font-bold file:text-[#101A18] cursor-pointer"
+                                >
+                            </div>
 
-                        <div class="pt-2 flex items-center justify-end gap-3">
-                            <button
-                                type="submit"
-                                data-submit-btn
-                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#AA8214] hover:from-[#F3D36B] hover:to-[#D4AF37] text-[#101A18] font-extrabold text-sm px-6 py-2.5 shadow-lg shadow-[#D4AF37]/20 transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                            >
-                                Guardar
-                            </button>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span
+                                    data-inline-saved
+                                    class="hidden text-[11px] font-bold text-[#F3D36B] bg-[#123D32] border border-[#D4AF37]/60 rounded-xl px-3 py-2 text-center"
+                                >
+                                    ✅ Datos guardados
+                                </span>
+                                <button
+                                    type="submit"
+                                    data-submit-btn
+                                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#AA8214] hover:from-[#F3D36B] hover:to-[#D4AF37] text-[#101A18] font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-lg shadow-[#D4AF37]/20 transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                >
+                                    Guardar
+                                </button>
+                            </div>
                         </div>
                     </form>
                 </div>
@@ -273,6 +261,16 @@
             </div>
         @endforelse
     </section>
+</div>
+
+<!-- Floating Save Toast -->
+<div
+    id="save-toast"
+    class="hidden fixed bottom-5 right-5 z-50 rounded-2xl bg-[#123D32] border-2 border-[#D4AF37] px-5 py-3 text-sm font-extrabold text-white shadow-2xl flex items-center gap-2.5"
+    style="position: fixed; bottom: 20px; right: 20px; z-index: 60;"
+>
+    <span class="text-[#D4AF37] text-lg">✅</span>
+    <span id="save-toast-text">Datos guardados</span>
 </div>
 
 <script>
@@ -325,11 +323,12 @@ document.addEventListener('DOMContentLoaded', () => {
         setVal('first_name', member.first_name);
         setVal('last_name', member.last_name);
         setVal('dni', member.dni);
-        setVal('nickname', member.nickname);
         setVal('gender', member.gender);
         setVal('birth_date', member.birth_date ? String(member.birth_date).slice(0, 10) : '');
-        setVal('phone', member.phone);
-        setVal('bio', member.bio);
+        const rawPhone = String(member.phone || '').replace(/\D/g, '');
+        const localPhone = rawPhone.startsWith('51') && rawPhone.length > 9 ? rawPhone.slice(2) : rawPhone;
+        setVal('phone', localPhone);
+        setVal('wishlist_items', member.wishlist_items ?? member.bio);
     };
 
     const showFeedback = (box, type, htmlContent) => {
@@ -392,6 +391,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const fetchErrorEl = item.querySelector('[data-fetch-error]');
         const form = item.querySelector('[data-member-form]');
         const feedbackBox = item.querySelector('[data-form-feedback]');
+        const inlineSavedEl = item.querySelector('[data-inline-saved]');
         const submitBtn = item.querySelector('[data-submit-btn]');
         const dniInput = form?.elements.namedItem('dni');
 
@@ -503,8 +503,22 @@ document.addEventListener('DOMContentLoaded', () => {
                     photoInput.value = '';
                 }
 
-                const successMsg = String(payload.message || '¡Datos actualizados correctamente!').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                showFeedback(feedbackBox, 'success', `<span>✨ ${successMsg}</span>`);
+                const successMsg = String(payload.message || 'Datos guardados').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                showFeedback(feedbackBox, 'success', `<span>✅ ${successMsg}</span>`);
+
+                if (inlineSavedEl) {
+                    inlineSavedEl.classList.remove('hidden');
+                    setTimeout(() => inlineSavedEl.classList.add('hidden'), 4000);
+                }
+
+                const toast = document.getElementById('save-toast');
+                const toastText = document.getElementById('save-toast-text');
+                if (toast && toastText) {
+                    toastText.textContent = 'Datos guardados';
+                    toast.classList.remove('hidden');
+                    clearTimeout(window.__saveToastTimer);
+                    window.__saveToastTimer = setTimeout(() => toast.classList.add('hidden'), 3500);
+                }
             } catch (error) {
                 showFeedback(feedbackBox, 'error', '<span>⚠️ Error de red. Por favor, intenta nuevamente.</span>');
             } finally {

@@ -19,7 +19,7 @@
 </head>
 <body class="min-h-screen bg-[#101A18] bg-christmas-gradient text-white antialiased selection:bg-[#D4AF37] selection:text-[#101A18] relative overflow-x-hidden flex flex-col" style="display: flex; flex-direction: column; min-height: 100dvh;">
     <!-- Festive Top Light Garland (non-overlapping dedicated strip) -->
-    <div class="pointer-events-none relative z-30 bg-[#0B261F]/95 border-b border-[#D4AF37]/15 flex justify-around px-3 py-1.5 overflow-hidden">
+    <div class="pointer-events-none relative z-30 flex justify-around px-3 py-1.5 overflow-hidden" style="background: rgba(11, 38, 31, 0.25);">
         @for ($i = 0; $i < 16; $i++)
             <span
                 class="christmas-bulb w-2 h-3 rounded-full shadow-lg"
@@ -60,7 +60,7 @@
     </div>
 
     <!-- Top Navigation Bar -->
-    <header class="relative z-20 border-b border-[#D4AF37]/25 bg-[#123D32]/85 backdrop-blur-md">
+    <header class="relative z-20 border-b border-[#D4AF37]/20" style="background: rgba(16, 26, 24, 0.22); backdrop-filter: blur(4px);">
         <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-2 sm:gap-4">
             <a href="{{ route('home') }}" class="flex items-center gap-2 sm:gap-3 group min-w-0">
                 <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-[#A82032] to-[#123D32] border-2 border-[#D4AF37] flex items-center justify-center shadow-lg shadow-[#A82032]/30 group-hover:scale-105 transition shrink-0">

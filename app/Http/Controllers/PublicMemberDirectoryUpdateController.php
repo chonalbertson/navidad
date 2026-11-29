@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Event;
+use App\Models\EventParticipant;
 use App\Models\Family;
 use App\Models\FamilyMember;
+use App\Models\Wishlist;
+use App\Models\WishlistItem;
 use App\Services\AuditService;
 use App\Services\MediaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
@@ -71,19 +76,35 @@ class PublicMemberDirectoryUpdateController extends Controller
             'birth_date' => ['nullable', 'date'],
             'phone' => ['nullable', 'string', 'max:30'],
             'bio' => ['nullable', 'string', 'max:1000'],
+            'wishlist_items' => ['nullable', 'string', 'max:2000'],
             'photo' => ['nullable', 'image', 'max:8192'],
         ]);
 
         $oldValues = $member->toArray();
 
+        $wishlistRaw = (string) ($validated['wishlist_items'] ?? $validated['bio'] ?? '');
+        $wishlistLines = array_values(array_filter(
+            array_map('trim', preg_split('/\r\n|\r|\n/', $wishlistRaw) ?: []),
+            static fn (string $line): bool => $line !== ''
+        ));
+
+        $rawPhone = preg_replace('/\D/', '', (string) ($validated['phone'] ?? '')) ?? '';
+        if (str_starts_with($rawPhone, '51') && strlen($rawPhone) === 11) {
+            $normalizedPhone = '+'.$rawPhone;
+        } elseif ($rawPhone !== '') {
+            $normalizedPhone = '+51'.substr($rawPhone, 0, 9);
+        } else {
+            $normalizedPhone = null;
+        }
+
         $updatePayload = [
             'first_name' => $validated['first_name'],
             'last_name' => $validated['last_name'],
-            'nickname' => $validated['nickname'] ?? null,
+            'nickname' => array_key_exists('nickname', $validated) ? $validated['nickname'] : $member->nickname,
             'gender' => $validated['gender'] ?? null,
             'birth_date' => $validated['birth_date'] ?? null,
-            'phone' => $validated['phone'] ?? null,
-            'bio' => $validated['bio'] ?? null,
+            'phone' => $normalizedPhone,
+            'bio' => $wishlistLines !== [] ? mb_substr(implode("\n", $wishlistLines), 0, 1000) : null,
         ];
 
         if (Schema::hasColumn('family_members', 'dni')) {
@@ -91,6 +112,8 @@ class PublicMemberDirectoryUpdateController extends Controller
         }
 
         $member->update($updatePayload);
+
+        $this->syncMemberWishlist($family, $member, $wishlistLines);
 
         if ($request->hasFile('photo')) {
             $mediaService->uploadMemberPhoto($member, $request->file('photo'), $request->user());
@@ -148,6 +171,17 @@ class PublicMemberDirectoryUpdateController extends Controller
      */
     private function formatMemberPayload(Family $family, FamilyMember $member): array
     {
+        $wishlist = Wishlist::query()
+            ->where('family_id', $family->id)
+            ->where('family_member_id', $member->id)
+            ->with('items')
+            ->latest('id')
+            ->first();
+
+        $wishlistText = $wishlist && $wishlist->items->isNotEmpty()
+            ? $wishlist->items->pluck('name')->implode("\n")
+            : (string) ($member->bio ?? '');
+
         return [
             'id' => $member->id,
             'first_name' => $member->first_name,
@@ -158,11 +192,69 @@ class PublicMemberDirectoryUpdateController extends Controller
             'birth_date' => $member->birth_date?->format('Y-m-d'),
             'phone' => $member->phone,
             'bio' => $member->bio,
+            'wishlist_items' => $wishlistText,
             'generation_level' => $member->generation_level,
             'photo_url' => route('media.member-photo', [
                 'family' => $family->id,
                 'member' => $member->id,
             ]),
         ];
+    }
+
+    /**
+     * Sync the member's wishlist lines into the admin Wishlist & WishlistItem tables.
+     *
+     * @param  array<int, string>  $wishlistLines
+     */
+    private function syncMemberWishlist(Family $family, FamilyMember $member, array $wishlistLines): void
+    {
+        $participant = EventParticipant::query()
+            ->where('family_id', $family->id)
+            ->where('family_member_id', $member->id)
+            ->latest('id')
+            ->first();
+
+        $event = $participant?->event
+            ?? Event::query()
+                ->where('family_id', $family->id)
+                ->whereNotIn('status', ['cancelled'])
+                ->latest('id')
+                ->first();
+
+        if ($event === null) {
+            return;
+        }
+
+        DB::transaction(function () use ($family, $member, $participant, $event, $wishlistLines): void {
+            $wishlist = Wishlist::query()
+                ->where('family_id', $family->id)
+                ->where('event_id', $event->id)
+                ->where('family_member_id', $member->id)
+                ->first();
+
+            if ($wishlist === null) {
+                $wishlist = Wishlist::create([
+                    'family_id' => $family->id,
+                    'event_id' => $event->id,
+                    'event_participant_id' => $participant?->id,
+                    'family_member_id' => $member->id,
+                    'title' => "Lista de Deseos de {$member->first_name}",
+                ]);
+            } elseif ($participant !== null && $wishlist->event_participant_id === null) {
+                $wishlist->update(['event_participant_id' => $participant->id]);
+            }
+
+            $wishlist->items()->delete();
+
+            foreach ($wishlistLines as $idx => $line) {
+                WishlistItem::create([
+                    'wishlist_id' => $wishlist->id,
+                    'family_id' => $family->id,
+                    'name' => mb_substr($line, 0, 255),
+                    'priority' => 'medium',
+                    'sort_order' => $idx + 1,
+                ]);
+            }
+        });
     }
 }

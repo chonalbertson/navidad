@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Draw;
+use App\Models\Event;
 use App\Models\Family;
 use App\Models\FamilyMember;
 use App\Models\FamilyRelationship;
@@ -96,6 +98,62 @@ class FamilyMemberExcelService
         }
 
         $tempPath = tempnam(sys_get_temp_dir(), 'navidad_members_');
+        if ($tempPath === false) {
+            throw new RuntimeException('No se pudo crear el archivo temporal de exportación.');
+        }
+
+        $xlsxPath = $tempPath.'.xlsx';
+        @unlink($tempPath);
+
+        $zip = new ZipArchive;
+        if ($zip->open($xlsxPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            throw new RuntimeException('No se pudo inicializar el paquete Excel (.xlsx).');
+        }
+
+        $zip->addFromString('[Content_Types].xml', $this->buildContentTypesXml());
+        $zip->addFromString('_rels/.rels', $this->buildRootRelsXml());
+        $zip->addFromString('xl/workbook.xml', $this->buildWorkbookXml());
+        $zip->addFromString('xl/_rels/workbook.xml.rels', $this->buildWorkbookRelsXml());
+        $zip->addFromString('xl/styles.xml', $this->buildStylesXml());
+        $zip->addFromString('xl/worksheets/sheet1.xml', $this->buildWorksheetXml($rows));
+        $zip->close();
+
+        return $xlsxPath;
+    }
+
+    /**
+     * Generate a native .xlsx spreadsheet containing the draw assignments for sharing/archiving.
+     */
+    public function exportDrawResultsToXlsx(Event $event, Draw $draw): string
+    {
+        if (! class_exists(ZipArchive::class)) {
+            throw new RuntimeException('La extensión ZipArchive de PHP es requerida para generar archivos Excel (.xlsx).');
+        }
+
+        $rows = [[
+            'N°',
+            'Quien Regala',
+            'DNI Quien Regala',
+            'Regala a (Amigo Secreto)',
+            'DNI Destinatario',
+            'Estado Revelación',
+            'Fecha de Apertura',
+        ]];
+
+        $index = 1;
+        foreach ($draw->assignments as $assignment) {
+            $rows[] = [
+                (string) $index++,
+                (string) ($assignment->giverMember?->full_name ?? ''),
+                (string) ($assignment->giverMember?->dni ?? ''),
+                (string) ($assignment->receiverMember?->full_name ?? ''),
+                (string) ($assignment->receiverMember?->dni ?? ''),
+                $assignment->is_revealed ? 'Revelado' : 'Pendiente',
+                $assignment->revealed_at ? $assignment->revealed_at->format('d/m/Y H:i') : '',
+            ];
+        }
+
+        $tempPath = tempnam(sys_get_temp_dir(), 'navidad_draw_');
         if ($tempPath === false) {
             throw new RuntimeException('No se pudo crear el archivo temporal de exportación.');
         }
@@ -658,7 +716,7 @@ class FamilyMemberExcelService
     }
 
     /**
-     * @param array<int, string> $headers
+     * @param  array<int, string>  $headers
      * @return array<string, int>
      */
     private function buildColumnMap(array $headers): array
@@ -713,7 +771,7 @@ class FamilyMemberExcelService
     }
 
     /**
-     * @param array<int, string> $row
+     * @param  array<int, string>  $row
      */
     private function isRowEmpty(array $row): bool
     {
@@ -813,7 +871,7 @@ class FamilyMemberExcelService
     }
 
     /**
-     * @param array<int, array<int, string>> $rows
+     * @param  array<int, array<int, string>>  $rows
      */
     private function buildWorksheetXml(array $rows): string
     {

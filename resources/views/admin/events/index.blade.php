@@ -81,6 +81,17 @@
 
         <!-- Events List -->
         <div class="lg:col-span-2 space-y-4">
+            @php
+                $statusLabels = [
+                    'draft' => 'Borrador',
+                    'open' => 'Abierto',
+                    'ready' => 'Listo para Sortear',
+                    'drawn' => 'Sorteado',
+                    'celebrating' => 'En Celebración',
+                    'finished' => 'Finalizado',
+                    'cancelled' => 'Cancelado',
+                ];
+            @endphp
             @forelse ($events as $event)
                 <div class="card-christmas rounded-3xl p-6 space-y-4">
                     <div class="flex flex-wrap items-start justify-between gap-4">
@@ -88,7 +99,7 @@
                             <div class="flex items-center gap-2">
                                 <h3 class="text-xl font-extrabold text-white">{{ $event->name }}</h3>
                                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-[#123D32] border border-[#D4AF37] text-[#D4AF37]">
-                                    {{ $event->status }}
+                                    {{ $statusLabels[$event->status] ?? $event->status }}
                                 </span>
                             </div>
                             <p class="text-xs text-white/70 mt-1">{{ $event->description ?: 'Sin descripción adicional.' }}</p>
@@ -105,7 +116,7 @@
                     <!-- Event Workflow Buttons -->
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[#D4AF37]/20 text-xs">
                         <a href="{{ route('admin.events.participants', $event) }}" class="py-2.5 px-3 rounded-xl bg-[#123D32] border border-[#D4AF37]/40 text-center font-bold text-white hover:border-[#D4AF37] transition">
-                            1. Participantes y Códigos
+                            1. Participantes
                         </a>
                         <a href="{{ route('admin.events.restrictions', $event) }}" class="py-2.5 px-3 rounded-xl bg-[#123D32] border border-[#D4AF37]/40 text-center font-bold text-white hover:border-[#D4AF37] transition">
                             2. Reglas y Simulador
@@ -114,7 +125,7 @@
                             3. Ejecutar Sorteo
                         </a>
                         <a href="{{ route('admin.events.results', $event) }}" class="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-[#101A18] text-center font-extrabold hover:bg-[#F3D36B] transition">
-                            4. Resultados y Hash
+                            4. Resultados y Descargas
                         </a>
                     </div>
 
@@ -131,8 +142,8 @@
                             <div>
                                 <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Estado</label>
                                 <select name="status" class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
-                                    @foreach (['draft', 'open', 'ready', 'drawn', 'celebrating', 'finished', 'cancelled'] as $st)
-                                        <option value="{{ $st }}" @selected($event->status === $st)>{{ $st }}</option>
+                                    @foreach ($statusLabels as $stKey => $stLabel)
+                                        <option value="{{ $stKey }}" @selected($event->status === $stKey)>{{ $stLabel }}</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -152,13 +163,28 @@
                                 <button type="submit" class="px-4 py-2 rounded-lg bg-[#D4AF37] text-[#101A18] font-bold">Guardar Cambios</button>
                             </div>
                         </form>
-                        <form action="{{ route('admin.events.destroy', $event) }}" method="POST" class="mt-3 pt-3 border-t border-white/10 text-right" onsubmit="return confirm('¿Seguro que deseas eliminar el evento «{{ addslashes($event->name) }}»?')">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#A82032]/90 hover:bg-[#A82032] border border-[#D4AF37]/40 text-white font-bold transition">
-                                🗑 Eliminar Evento
-                            </button>
-                        </form>
+                        <div class="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                            <form
+                                action="{{ route('admin.events.draw.reset', $event) }}"
+                                method="POST"
+                                class="flex flex-wrap items-center gap-2"
+                                onsubmit="return confirmResetDraw(this)"
+                            >
+                                @csrf
+                                <input type="hidden" name="confirmation" value="">
+                                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#101A18] hover:bg-amber-900/50 border border-amber-400/50 text-amber-300 font-bold transition">
+                                    🔄 Resetear Sorteo
+                                </button>
+                            </form>
+
+                            <form action="{{ route('admin.events.destroy', $event) }}" method="POST" onsubmit="return confirm('¿Seguro que deseas eliminar el evento «{{ addslashes($event->name) }}»?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-[#A82032]/90 hover:bg-[#A82032] border border-[#D4AF37]/40 text-white font-bold transition">
+                                    🗑 Eliminar Evento
+                                </button>
+                            </form>
+                        </div>
                     </details>
                 </div>
             @empty
@@ -169,4 +195,18 @@
         </div>
     </div>
 </div>
+
+<script>
+    function confirmResetDraw(form) {
+        const typed = window.prompt('Seguridad: escribe exactamente la palabra "reseteo" para reiniciar el sorteo y borrar las asignaciones actuales:');
+        if (typed === null || typed.trim().toLowerCase() !== 'reseteo') {
+            if (typed !== null) {
+                window.alert('Palabra incorrecta. Debes escribir "reseteo" para confirmar.');
+            }
+            return false;
+        }
+        form.querySelector('input[name="confirmation"]').value = typed.trim();
+        return true;
+    }
+</script>
 @endsection

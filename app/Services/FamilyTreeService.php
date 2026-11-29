@@ -274,41 +274,42 @@ class FamilyTreeService
 
         ksort($groupedByGeneration);
 
-        $couplePartnerGap = 252;
-        $unitGap = 284;
-        $verticalSpacing = 195;
+        $cardWidth = 212;
+        $partnerGap = 48;
+        $siblingGap = 44;
+        $verticalSpacing = 205;
         $baseY = 85;
 
         DB::transaction(function () use (
             $groupedByGeneration,
             $members,
-            $parentsOf,
+            $childrenOf,
             $spousesOf,
-            $couplePartnerGap,
-            $unitGap,
+            $cardWidth,
+            $partnerGap,
+            $siblingGap,
             $verticalSpacing,
             $baseY,
         ): void {
             /** @var array<int, int> $assignedX */
             $assignedX = [];
-            $rowIndex = 0;
+            /** @var array<int, int> $assignedGen */
+            $assignedGen = [];
+            foreach ($groupedByGeneration as $genLevel => $memberIds) {
+                foreach ($memberIds as $mId) {
+                    $assignedGen[$mId] = $genLevel;
+                }
+            }
+
+            // Build couple/single units per generation
+            /** @var array<int, string> $unitOf */
+            $unitOf = [];
+            /** @var array<string, array{id: string, gen: int, members: array<int, int>, width: int}> $units */
+            $units = [];
 
             foreach ($groupedByGeneration as $genLevel => $memberIds) {
-                $y = $baseY + ($rowIndex * $verticalSpacing);
                 $inGen = array_flip($memberIds);
                 $visited = [];
-                $units = [];
-
-                $getParentAnchorX = static function (int $memberId) use ($parentsOf, $assignedX): ?float {
-                    $parentXs = [];
-                    foreach (array_keys($parentsOf[$memberId] ?? []) as $pId) {
-                        if (isset($assignedX[$pId])) {
-                            $parentXs[] = $assignedX[$pId];
-                        }
-                    }
-
-                    return $parentXs !== [] ? array_sum($parentXs) / count($parentXs) : null;
-                };
 
                 foreach ($memberIds as $memberId) {
                     if (isset($visited[$memberId])) {
@@ -325,56 +326,147 @@ class FamilyTreeService
                         }
                     }
 
-                    $anchorA = $getParentAnchorX($memberId);
-                    $anchorB = $partnerId !== null ? $getParentAnchorX($partnerId) : null;
+                    $pair = $partnerId !== null ? [$memberId, $partnerId] : [$memberId];
+                    $unitKey = 'u_'.implode('_', $pair);
+                    $unitWidth = count($pair) > 1 ? ($cardWidth * 2 + $partnerGap) : $cardWidth;
 
-                    $pair = [$memberId];
-                    if ($partnerId !== null) {
-                        // Place the partner with known parents first when only one has parents
-                        $pair = ($anchorA === null && $anchorB !== null)
-                            ? [$partnerId, $memberId]
-                            : [$memberId, $partnerId];
-                    }
-
-                    $anchors = array_values(array_filter([$anchorA, $anchorB], static fn (?float $v): bool => $v !== null));
-                    $sortAnchor = $anchors !== [] ? min($anchors) : (float) PHP_INT_MAX;
-
-                    $units[] = [
+                    $units[$unitKey] = [
+                        'id' => $unitKey,
+                        'gen' => $genLevel,
                         'members' => $pair,
-                        'anchor' => $sortAnchor,
-                        'first_id' => $pair[0],
+                        'width' => $unitWidth,
                     ];
-                }
 
-                usort($units, static function (array $a, array $b): int {
-                    $cmp = $a['anchor'] <=> $b['anchor'];
-
-                    return $cmp !== 0 ? $cmp : ($a['first_id'] <=> $b['first_id']);
-                });
-
-                $cursorX = 80;
-                foreach ($units as $unit) {
-                    foreach ($unit['members'] as $idx => $mId) {
-                        $x = $cursorX + ($idx * $couplePartnerGap);
-                        $assignedX[$mId] = $x;
-
-                        /** @var FamilyMember|null $member */
-                        $member = $members->get($mId);
-                        if ($member === null) {
-                            continue;
-                        }
-
-                        $member->update([
-                            'generation_level' => $genLevel,
-                            'tree_position_x' => $x,
-                            'tree_position_y' => $y,
-                        ]);
+                    foreach ($pair as $mId) {
+                        $unitOf[$mId] = $unitKey;
                     }
+                }
+            }
 
-                    $cursorX += (count($unit['members']) > 1 ? $couplePartnerGap : 0) + $unitGap;
+            // Build parent-unit -> child-units DAG (spanning trees for clean concept-map layout)
+            /** @var array<string, array<int, string>> $unitChildren */
+            $unitChildren = [];
+            /** @var array<string, true> $hasParentUnit */
+            $hasParentUnit = [];
+
+            foreach ($units as $unitKey => $unit) {
+                $childUnitsSeen = [];
+                foreach ($unit['members'] as $mId) {
+                    foreach (array_keys($childrenOf[$mId] ?? []) as $childId) {
+                        $childUnitKey = $unitOf[$childId] ?? null;
+                        if (
+                            $childUnitKey !== null
+                            && $childUnitKey !== $unitKey
+                            && ! isset($childUnitsSeen[$childUnitKey])
+                            && ! isset($hasParentUnit[$childUnitKey])
+                            && $units[$childUnitKey]['gen'] > $unit['gen']
+                        ) {
+                            $childUnitsSeen[$childUnitKey] = true;
+                            $hasParentUnit[$childUnitKey] = true;
+                            $unitChildren[$unitKey][] = $childUnitKey;
+                        }
+                    }
+                }
+            }
+
+            /** @var array<string, int> $subtreeWidths */
+            $subtreeWidths = [];
+            $computeSubtreeWidth = function (string $unitKey) use (&$computeSubtreeWidth, &$subtreeWidths, $units, $unitChildren, $siblingGap): int {
+                if (isset($subtreeWidths[$unitKey])) {
+                    return $subtreeWidths[$unitKey];
                 }
 
-                $rowIndex++;
+                $children = $unitChildren[$unitKey] ?? [];
+                if ($children === []) {
+                    return $subtreeWidths[$unitKey] = $units[$unitKey]['width'];
+                }
+
+                $childrenTotal = 0;
+                foreach ($children as $idx => $childKey) {
+                    $childrenTotal += $computeSubtreeWidth($childKey);
+                    if ($idx > 0) {
+                        $childrenTotal += $siblingGap;
+                    }
+                }
+
+                return $subtreeWidths[$unitKey] = max($units[$unitKey]['width'], $childrenTotal);
+            };
+
+            $rootUnits = [];
+            foreach ($units as $unitKey => $unit) {
+                if (! isset($hasParentUnit[$unitKey])) {
+                    $rootUnits[] = $unitKey;
+                    $computeSubtreeWidth($unitKey);
+                }
+            }
+
+            $minGen = $groupedByGeneration !== [] ? min(array_keys($groupedByGeneration)) : 0;
+            $genRowIndex = [];
+            $idx = 0;
+            foreach (array_keys($groupedByGeneration) as $g) {
+                $genRowIndex[$g] = $idx++;
+            }
+
+            $placeSubtree = function (string $unitKey, int $leftX) use (
+                &$placeSubtree,
+                &$assignedX,
+                $units,
+                $unitChildren,
+                $subtreeWidths,
+                $cardWidth,
+                $partnerGap,
+                $siblingGap,
+            ): void {
+                $unit = $units[$unitKey];
+                $subW = $subtreeWidths[$unitKey];
+                $unitStartX = $leftX + (int) floor(($subW - $unit['width']) / 2);
+
+                foreach ($unit['members'] as $mIdx => $mId) {
+                    $assignedX[$mId] = $unitStartX + ($mIdx * ($cardWidth + $partnerGap));
+                }
+
+                $children = $unitChildren[$unitKey] ?? [];
+                if ($children === []) {
+                    return;
+                }
+
+                $childrenTotal = 0;
+                foreach ($children as $cIdx => $childKey) {
+                    $childrenTotal += $subtreeWidths[$childKey];
+                    if ($cIdx > 0) {
+                        $childrenTotal += $siblingGap;
+                    }
+                }
+
+                $childCursor = $leftX + (int) floor(($subW - $childrenTotal) / 2);
+                foreach ($children as $childKey) {
+                    $placeSubtree($childKey, $childCursor);
+                    $childCursor += $subtreeWidths[$childKey] + $siblingGap;
+                }
+            };
+
+            $rootCursor = 80;
+            foreach ($rootUnits as $rootKey) {
+                $placeSubtree($rootKey, $rootCursor);
+                $rootCursor += $subtreeWidths[$rootKey] + ($siblingGap * 2);
+            }
+
+            foreach ($assignedX as $mId => $x) {
+                /** @var FamilyMember|null $member */
+                $member = $members->get($mId);
+                if ($member === null) {
+                    continue;
+                }
+
+                $gen = $assignedGen[$mId] ?? $minGen;
+                $rowIdx = $genRowIndex[$gen] ?? 0;
+                $y = $baseY + ($rowIdx * $verticalSpacing);
+
+                $member->update([
+                    'generation_level' => $gen,
+                    'tree_position_x' => $x,
+                    'tree_position_y' => $y,
+                ]);
             }
         });
     }

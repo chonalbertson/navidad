@@ -208,7 +208,7 @@ class GiftDrawFeasibilityService
             [
                 'forbid_parent_child' => true,
                 'forbid_spouses' => true,
-                'forbid_siblings' => false,
+                'forbid_siblings' => true,
                 'forbid_grandparent_grandchild' => false,
                 'forbid_uncle_nephew' => false,
                 'forbid_cousins' => false,

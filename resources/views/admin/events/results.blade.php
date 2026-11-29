@@ -12,8 +12,16 @@
         </div>
 
         <div class="flex flex-wrap gap-2 text-xs">
+            @if ($activeDraw)
+                <a href="{{ route('admin.events.results.excel', $event) }}" class="px-3.5 py-2 rounded-xl bg-[#123D32] border border-[#D4AF37] text-[#D4AF37] font-bold hover:bg-[#D4AF37] hover:text-[#101A18] transition">
+                    📥 Descargar Excel
+                </a>
+                <a href="{{ route('admin.events.results.pdf', $event) }}" target="_blank" class="px-3.5 py-2 rounded-xl bg-[#D4AF37] text-[#101A18] font-extrabold hover:bg-[#F3D36B] transition">
+                    📄 Descargar PDF
+                </a>
+            @endif
             <a href="{{ route('admin.events.participants', $event) }}" class="px-3.5 py-2 rounded-xl bg-[#123D32] border border-[#D4AF37]/40 text-white font-bold">
-                🔑 Ver Códigos Secretos
+                🙋‍♂️ Participantes
             </a>
             <a href="{{ route('admin.events.draw', $event) }}" class="px-3.5 py-2 rounded-xl bg-[#A82032] border border-[#D4AF37] text-white font-bold">
                 🎲 Centro de Sorteo

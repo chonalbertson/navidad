@@ -78,7 +78,7 @@
         <div class="card-christmas rounded-3xl p-6 space-y-4 h-fit">
             <h2 class="text-lg font-bold text-[#D4AF37]">1. Reglas Generales de Parentesco</h2>
             <p class="text-xs text-white/70">
-                Por defecto, <strong>Padres ↔ Hijos</strong> y <strong>Esposos / Parejas</strong> están prohibidos. Activa otras reglas solo si tu familia lo desea.
+                Por defecto, <strong>Padres ↔ Hijos</strong>, <strong>Esposos / Parejas</strong> y <strong>Hermanos(as)</strong> están prohibidos. Activa otras reglas solo si tu familia lo desea.
             </p>
 
             <form action="{{ route('admin.events.restrictions.sync', $event) }}" method="POST" class="space-y-3 text-xs">
@@ -89,7 +89,7 @@
                     $rulesLabels = [
                         'forbid_parent_child' => ['label' => 'Prohibir Padres ↔ Hijos (Regla Principal)', 'desc' => 'Impide que padres regalen a sus hijos y viceversa.'],
                         'forbid_spouses' => ['label' => 'Prohibir entre Esposos / Parejas (Regla Principal)', 'desc' => 'Impide que cónyuges o parejas se regalen entre sí.'],
-                        'forbid_siblings' => ['label' => 'Prohibir entre Hermanos(as)', 'desc' => 'Impide intercambios entre hermanos directos o inferidos.'],
+                        'forbid_siblings' => ['label' => 'Prohibir entre Hermanos(as) (Regla Principal)', 'desc' => 'Impide intercambios entre hermanos directos o inferidos.'],
                         'forbid_grandparent_grandchild' => ['label' => 'Prohibir Abuelos ↔ Nietos', 'desc' => 'Impide asignaciones entre abuelos y nietos.'],
                     ];
                 @endphp

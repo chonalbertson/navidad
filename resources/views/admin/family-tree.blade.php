@@ -695,12 +695,24 @@
                     const p1 = leftBox.right;
                     const p2 = rightBox.left;
                     const midX = (p1.x + p2.x) / 2;
-                    d = `M ${p1.x} ${p1.y} C ${midX} ${p1.y}, ${midX} ${p2.y}, ${p2.x} ${p2.y}`;
+                    const midY = (p1.y + p2.y) / 2;
+                    d = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
 
-                    // Small heart badge at spouse midpoint
+                    // Concept-map pill on spouse link
+                    const pill = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                    pill.setAttribute('x', String(midX - 13));
+                    pill.setAttribute('y', String(midY - 9));
+                    pill.setAttribute('width', '26');
+                    pill.setAttribute('height', '18');
+                    pill.setAttribute('rx', '9');
+                    pill.setAttribute('fill', '#091210');
+                    pill.setAttribute('stroke', '#E11D48');
+                    pill.setAttribute('stroke-width', '1.2');
+                    svgLayer.appendChild(pill);
+
                     const heart = document.createElementNS('http://www.w3.org/2000/svg', 'text');
                     heart.setAttribute('x', String(midX));
-                    heart.setAttribute('y', String((p1.y + p2.y) / 2 + 4));
+                    heart.setAttribute('y', String(midY + 4));
                     heart.setAttribute('text-anchor', 'middle');
                     heart.setAttribute('font-size', '11');
                     heart.setAttribute('fill', '#FB7185');
@@ -710,14 +722,21 @@
                     const p1 = b1.bottom;
                     const p2 = b2.top;
                     const midY = (p1.y + p2.y) / 2;
-                    d = `M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}`;
+                    const dx = p2.x - p1.x;
+                    const r = Math.min(12, Math.abs(dx) / 2, Math.abs(p2.y - p1.y) / 4);
 
-                    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-                    dot.setAttribute('cx', String(p2.x));
-                    dot.setAttribute('cy', String(p2.y - 2));
-                    dot.setAttribute('r', '3.2');
-                    dot.setAttribute('fill', '#D4AF37');
-                    svgLayer.appendChild(dot);
+                    if (Math.abs(dx) < 3) {
+                        d = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y - 4}`;
+                    } else {
+                        const dirX = dx > 0 ? 1 : -1;
+                        d = `M ${p1.x} ${p1.y} L ${p1.x} ${midY - r} Q ${p1.x} ${midY} ${p1.x + dirX * r} ${midY} L ${p2.x - dirX * r} ${midY} Q ${p2.x} ${midY} ${p2.x} ${midY + r} L ${p2.x} ${p2.y - 4}`;
+                    }
+
+                    // Concept-map arrowhead pointing to child
+                    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+                    arrow.setAttribute('points', `${p2.x},${p2.y} ${p2.x - 4.5},${p2.y - 7} ${p2.x + 4.5},${p2.y - 7}`);
+                    arrow.setAttribute('fill', '#D4AF37');
+                    svgLayer.appendChild(arrow);
                 } else {
                     const p1 = { x: b1.cx, y: b1.cy };
                     const p2 = { x: b2.cx, y: b2.cy };

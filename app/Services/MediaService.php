@@ -81,8 +81,8 @@ class MediaService
         $extension = strtolower($file->getClientOriginalExtension() ?: 'jpg');
         $uuid = (string) Str::uuid();
         $baseDir = "families/{$event->family_id}/events/{$event->id}/gallery";
-        $filename = "{$uuid}.{$extension}";
-        $storedPath = $file->storeAs($baseDir, $filename, $disk);
+        $storedPath = $this->compressAndStoreImage($file, $baseDir, $uuid, $disk, 1280, 80)
+            ?? $file->storeAs($baseDir, "{$uuid}.{$extension}", $disk);
 
         if ($storedPath === false) {
             throw new InvalidArgumentException('No se pudo almacenar el archivo multimedia en el disco privado.');
@@ -135,8 +135,10 @@ class MediaService
 
         $extension = strtolower($file->getClientOriginalExtension() ?: 'jpg');
         $baseDir = "families/{$member->family_id}/members/{$member->id}";
-        $filename = Str::uuid().".{$extension}";
-        $storedPath = $file->storeAs($baseDir, $filename, self::DEFAULT_DISK);
+        $uuid = (string) Str::uuid();
+
+        $storedPath = $this->compressAndStoreImage($file, $baseDir, $uuid, self::DEFAULT_DISK)
+            ?? $file->storeAs($baseDir, "{$uuid}.{$extension}", self::DEFAULT_DISK);
 
         if ($storedPath === false) {
             throw new InvalidArgumentException('No se pudo guardar la fotografía del integrante.');
@@ -149,6 +151,79 @@ class MediaService
         $member->update(['photo_path' => $storedPath]);
 
         return $storedPath;
+    }
+
+    /**
+     * Automatically resize and compress an uploaded image to JPEG using GD.
+     */
+    protected function compressAndStoreImage(
+        UploadedFile $file,
+        string $baseDir,
+        string $uuid,
+        string $disk = self::DEFAULT_DISK,
+        int $maxDimension = 720,
+        int $quality = 78,
+    ): ?string {
+        if (! function_exists('imagecreatefromstring') || ! function_exists('imagejpeg')) {
+            return null;
+        }
+
+        $realPath = $file->getRealPath();
+        if ($realPath === false || ! is_file($realPath)) {
+            return null;
+        }
+
+        $raw = @file_get_contents($realPath);
+        if ($raw === false) {
+            return null;
+        }
+
+        $src = @imagecreatefromstring($raw);
+        if ($src === false) {
+            return null;
+        }
+
+        try {
+            $origW = imagesx($src);
+            $origH = imagesy($src);
+            if ($origW <= 0 || $origH <= 0) {
+                return null;
+            }
+
+            $scale = min(1.0, $maxDimension / max($origW, $origH));
+            $targetW = max(1, (int) round($origW * $scale));
+            $targetH = max(1, (int) round($origH * $scale));
+
+            $dst = imagecreatetruecolor($targetW, $targetH);
+            if ($dst === false) {
+                return null;
+            }
+
+            $white = imagecolorallocate($dst, 255, 255, 255);
+            if ($white !== false) {
+                imagefill($dst, 0, 0, $white);
+            }
+
+            imagecopyresampled($dst, $src, 0, 0, 0, 0, $targetW, $targetH, $origW, $origH);
+
+            ob_start();
+            imagejpeg($dst, null, $quality);
+            $jpegBytes = ob_get_clean();
+            imagedestroy($dst);
+
+            if (! is_string($jpegBytes) || $jpegBytes === '') {
+                return null;
+            }
+
+            $relativePath = "{$baseDir}/{$uuid}.jpg";
+            Storage::disk($disk)->put($relativePath, $jpegBytes);
+
+            return $relativePath;
+        } catch (Throwable) {
+            return null;
+        } finally {
+            imagedestroy($src);
+        }
     }
 
     /**

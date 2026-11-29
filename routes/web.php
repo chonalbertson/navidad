@@ -111,9 +111,12 @@ Route::prefix('admin')->middleware(['auth', 'family.tenant'])->group(function ()
     Route::get('/events/{event}/draw', [EventController::class, 'draw'])->name('admin.events.draw');
     Route::post('/events/{event}/draw/execute', [EventController::class, 'executeDraw'])->name('admin.events.draw.execute');
     Route::post('/events/{event}/draw/annul', [EventController::class, 'annulDraw'])->name('admin.events.draw.annul');
+    Route::post('/events/{event}/draw/reset', [EventController::class, 'resetDraw'])->name('admin.events.draw.reset');
 
     // Authorized Admin Results & Cryptographic Verification
     Route::get('/events/{event}/results', [EventController::class, 'results'])->name('admin.events.results');
+    Route::get('/events/{event}/results/excel', [EventController::class, 'exportResultsExcel'])->name('admin.events.results.excel');
+    Route::get('/events/{event}/results/pdf', [EventController::class, 'exportResultsPdf'])->name('admin.events.results.pdf');
 
     // Family & Platform Configuration, Audit, Moderation & Media
     Route::get('/settings', [SettingsController::class, 'index'])->name('admin.settings');
