@@ -144,6 +144,11 @@
             <a href="{{ $latestEvent ? route('admin.events.participants', $latestEvent) : route('admin.events') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.events.participants*') ? 'bg-[#A82032] text-white font-semibold shadow' : 'text-white/80 hover:bg-[#123D32] hover:text-white' }}">
                 <span>🙋‍♂️</span> <span>7. Participantes</span>
             </a>
+            <a href="{{ route('roulette') }}" target="_blank" rel="noopener" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-white/80 hover:bg-[#123D32] hover:text-white transition">
+                <span>🎡</span>
+                <span class="flex-1">8. Sorteo de Casa (Ruleta)</span>
+                <span class="text-[10px] text-[#D4AF37]">↗</span>
+            </a>
             <a href="{{ $latestEvent ? route('admin.events.restrictions', $latestEvent) : route('admin.events') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.events.restrictions*') ? 'bg-[#A82032] text-white font-semibold shadow' : 'text-white/80 hover:bg-[#123D32] hover:text-white' }}">
                 <span>🛡️</span> <span>10. Restricciones y Simulador</span>
             </a>

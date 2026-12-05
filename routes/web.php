@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\FamilyTreeController;
 use App\Http\Controllers\Admin\RelationshipController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ChristmasRouletteController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\ParticipantAccessController;
 use App\Http\Controllers\ParticipantPortalController;
@@ -32,6 +33,8 @@ Route::get('/forgot-password', [AuthController::class, 'showForgotPassword'])->n
 Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->name('password.email');
 Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('password.update');
+
+Route::get('/ruleta-navidad', [ChristmasRouletteController::class, 'index'])->name('roulette');
 
 Route::get('/participate', [ParticipantAccessController::class, 'show'])->name('participate');
 Route::post('/participate', [ParticipantAccessController::class, 'authenticate'])->name('participate.submit');
