@@ -33,6 +33,9 @@ class RelationshipController extends Controller
             'tío', 'tio', 'tía', 'tia', 'tío / tía', RelationshipService::TYPE_UNCLE_AUNT => RelationshipService::TYPE_UNCLE_AUNT,
             'sobrino', 'sobrina', 'sobrino / sobrina', RelationshipService::TYPE_NEPHEW_NIECE => RelationshipService::TYPE_NEPHEW_NIECE,
             'primo', 'prima', 'primo / prima', RelationshipService::TYPE_COUSIN => RelationshipService::TYPE_COUSIN,
+            'suegro', 'suegra', 'suegro / suegra', RelationshipService::TYPE_PARENT_IN_LAW => RelationshipService::TYPE_PARENT_IN_LAW,
+            'yerno', 'nuera', 'yerno / nuera', RelationshipService::TYPE_CHILD_IN_LAW => RelationshipService::TYPE_CHILD_IN_LAW,
+            'cuñado', 'cuñada', 'cunado', 'cunada', 'cuñado / cuñada', RelationshipService::TYPE_SIBLING_IN_LAW => RelationshipService::TYPE_SIBLING_IN_LAW,
             default => RelationshipService::TYPE_OTHER,
         };
     }

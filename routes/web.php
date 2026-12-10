@@ -93,6 +93,7 @@ Route::prefix('admin')->middleware(['auth', 'family.tenant'])->group(function ()
 
     // Events & Secret Santa Celebrations
     Route::get('/events', [EventController::class, 'index'])->name('admin.events');
+    Route::get('/events/history', [EventController::class, 'history'])->name('admin.events.history');
     Route::post('/events', [EventController::class, 'store'])->name('admin.events.store');
     Route::put('/events/{event}', [EventController::class, 'update'])->name('admin.events.update');
     Route::delete('/events/{event}', [EventController::class, 'destroy'])->name('admin.events.destroy');

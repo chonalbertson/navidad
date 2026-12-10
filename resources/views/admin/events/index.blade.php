@@ -2,12 +2,34 @@
 
 @section('content')
 <div class="space-y-8">
-    <div class="card-christmas rounded-3xl p-6">
-        <span class="text-xs uppercase tracking-widest text-[#D4AF37] font-bold">🎄 Eventos y Celebraciones Familiares</span>
-        <h1 class="text-2xl font-extrabold text-white mt-1">Gestión de Eventos — {{ $family->name }}</h1>
-        <p class="text-xs text-white/75 mt-1">
-            Organiza intercambios de Navidad, Año Nuevo, Cumpleaños, Día de la Madre o Padre con presupuesto en Soles (<code class="text-[#D4AF37]">S/</code>) y cuenta regresiva.
-        </p>
+    <div class="card-christmas rounded-3xl p-6 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+        <div>
+            <span class="text-xs uppercase tracking-widest text-[#D4AF37] font-bold">🎄 Eventos y Celebraciones Familiares</span>
+            <h1 class="text-2xl font-extrabold text-white mt-1">Gestión de Eventos — {{ $family->name }}</h1>
+            <p class="text-xs text-white/75 mt-1">
+                Organiza intercambios de Navidad, Año Nuevo, Cumpleaños, Día de la Madre o Padre con presupuesto multi-moneda (<code class="text-[#D4AF37]">PEN / USD / EUR</code>), fecha límite y cuenta regresiva.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+            @if (($availableYears ?? collect())->isNotEmpty())
+                <form action="{{ route('admin.events') }}" method="GET" class="flex items-center gap-2">
+                    <select
+                        name="year"
+                        onchange="this.form.submit()"
+                        class="rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-xs text-white focus:border-[#D4AF37] focus:outline-none"
+                    >
+                        <option value="">Todos los años</option>
+                        @foreach ($availableYears as $yr)
+                            <option value="{{ $yr }}" @selected((string) ($selectedYear ?? '') === (string) $yr)>Año {{ $yr }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            @endif
+            <a href="{{ route('admin.events.history') }}" class="px-3.5 py-2 rounded-xl bg-[#123D32] border border-[#D4AF37]/50 text-[#D4AF37] font-bold hover:border-[#D4AF37] transition">
+                📜 Historial de Sorteos
+            </a>
+        </div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -53,14 +75,44 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Presupuesto Mín. (S/) *</label>
-                        <input type="number" step="0.01" min="0" name="min_budget" value="50.00" required class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white">
+                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Moneda *</label>
+                        <select name="currency" class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white">
+                            @php $defaultCurrency = old('currency', $family->currency ?? 'PEN'); @endphp
+                            <option value="PEN" @selected($defaultCurrency === 'PEN')>PEN (S/)</option>
+                            <option value="USD" @selected($defaultCurrency === 'USD')>USD ($)</option>
+                            <option value="EUR" @selected($defaultCurrency === 'EUR')>EUR (€)</option>
+                        </select>
                     </div>
                     <div>
-                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Presupuesto Máx. (S/) *</label>
-                        <input type="number" step="0.01" min="0" name="max_budget" value="150.00" required class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white">
+                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Presupuesto Mín. *</label>
+                        <input type="number" step="0.01" min="0" name="min_budget" value="{{ old('min_budget', '50.00') }}" required class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Presupuesto Máx. *</label>
+                        <input type="number" step="0.01" min="0" name="max_budget" value="{{ old('max_budget', '150.00') }}" required class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Fecha de Apertura</label>
+                        <input
+                            type="datetime-local"
+                            name="opens_at"
+                            value="{{ old('opens_at', now()->format('Y-m-d\TH:i')) }}"
+                            class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white"
+                        >
+                    </div>
+                    <div>
+                        <label class="block font-bold uppercase text-[#D4AF37] mb-1">Fecha Límite Confirmación</label>
+                        <input
+                            type="datetime-local"
+                            name="registration_deadline"
+                            value="{{ old('registration_deadline') }}"
+                            class="w-full rounded-xl bg-[#101A18] border border-[#D4AF37]/40 px-3 py-2 text-sm text-white"
+                        >
                     </div>
                 </div>
 
@@ -91,22 +143,45 @@
                     'finished' => 'Finalizado',
                     'cancelled' => 'Cancelado',
                 ];
+                $currencySymbols = [
+                    'PEN' => 'S/',
+                    'USD' => '$',
+                    'EUR' => '€',
+                ];
             @endphp
             @forelse ($events as $event)
+                @php
+                    $eventYear = $event->celebration_date?->format('Y') ?? $event->created_at?->format('Y');
+                    $eventCurrency = strtoupper((string) ($event->currency ?: 'PEN'));
+                    $currencySymbol = $currencySymbols[$eventCurrency] ?? $eventCurrency;
+                @endphp
                 <div class="card-christmas rounded-3xl p-6 space-y-4">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div>
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
                                 <h3 class="text-xl font-extrabold text-white">{{ $event->name }}</h3>
+                                @if ($eventYear)
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[#F3D36B]">
+                                        Año {{ $eventYear }}
+                                    </span>
+                                @endif
                                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-[#123D32] border border-[#D4AF37] text-[#D4AF37]">
                                     {{ $statusLabels[$event->status] ?? $event->status }}
                                 </span>
+                                @if ($event->registration_deadline)
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#A82032]/25 border border-[#A82032]/60 text-amber-200">
+                                        ⏳ Límite confirmación: {{ $event->registration_deadline->format('d/m/Y H:i') }}
+                                    </span>
+                                @endif
                             </div>
                             <p class="text-xs text-white/70 mt-1">{{ $event->description ?: 'Sin descripción adicional.' }}</p>
 
                             <div class="flex flex-wrap gap-4 mt-3 text-xs text-white/85">
                                 <span>📅 <strong>Celebración:</strong> {{ $event->celebration_date?->format('d/m/Y H:i') }}</span>
-                                <span>💰 <strong>Presupuesto:</strong> S/ {{ number_format((float) $event->min_budget, 2) }} — S/ {{ number_format((float) $event->max_budget, 2) }}</span>
+                                @if ($event->opens_at)
+                                    <span>🚪 <strong>Apertura:</strong> {{ $event->opens_at->format('d/m/Y H:i') }}</span>
+                                @endif
+                                <span>💰 <strong>Presupuesto:</strong> {{ $currencySymbol }} {{ number_format((float) $event->min_budget, 2) }} — {{ $currencySymbol }} {{ number_format((float) $event->max_budget, 2) }} ({{ $eventCurrency }})</span>
                                 <span>👥 <strong>Confirmados:</strong> {{ $event->confirmed_participants_count }} / {{ $event->participants_count }}</span>
                                 <span>🎁 <strong>Revelados:</strong> {{ $event->revealed_participants_count }}</span>
                             </div>
@@ -152,11 +227,27 @@
                                 <input type="datetime-local" name="celebration_date" value="{{ $event->celebration_date?->format('Y-m-d\TH:i') }}" required class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
                             </div>
                             <div>
-                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Mín. S/</label>
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Fecha Apertura</label>
+                                <input type="datetime-local" name="opens_at" value="{{ $event->opens_at?->format('Y-m-d\TH:i') }}" class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Fecha Límite Confirmación</label>
+                                <input type="datetime-local" name="registration_deadline" value="{{ $event->registration_deadline?->format('Y-m-d\TH:i') }}" class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Moneda</label>
+                                <select name="currency" class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
+                                    @foreach (['PEN' => 'PEN (S/)', 'USD' => 'USD ($)', 'EUR' => 'EUR (€)'] as $currCode => $currLabel)
+                                        <option value="{{ $currCode }}" @selected($eventCurrency === $currCode)>{{ $currLabel }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Mín. ({{ $currencySymbol }})</label>
                                 <input type="number" step="0.01" name="min_budget" value="{{ $event->min_budget }}" required class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
                             </div>
                             <div>
-                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Máx. S/</label>
+                                <label class="block text-[10px] uppercase text-[#D4AF37] mb-1">Máx. ({{ $currencySymbol }})</label>
                                 <input type="number" step="0.01" name="max_budget" value="{{ $event->max_budget }}" required class="w-full rounded-lg bg-[#101A18] border border-[#D4AF37]/40 px-3 py-1.5 text-white">
                             </div>
                             <div class="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-1">

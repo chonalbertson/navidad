@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DrawAssignment;
 use App\Models\Event;
 use App\Models\EventNotification;
 use App\Models\EventParticipant;
@@ -134,5 +135,58 @@ class NotificationService
         );
 
         return $this->whatsAppService->buildManualShareLink($member?->phone, $message);
+    }
+
+    /**
+     * Build the individual Secret Santa assignment message for manual WhatsApp delivery.
+     */
+    public function buildIndividualResultMessage(DrawAssignment $assignment): string
+    {
+        $assignment->loadMissing(['event', 'receiverMember']);
+
+        $event = $assignment->event;
+        $receiverName = $assignment->receiverMember?->full_name ?? "Integrante #{$assignment->receiver_member_id}";
+
+        $currencyCode = strtoupper((string) ($event?->currency ?? 'PEN'));
+        $currencySymbol = match ($currencyCode) {
+            'PEN' => 'S/',
+            'USD' => '$',
+            'EUR' => '€',
+            default => $currencyCode !== '' ? $currencyCode : 'PEN',
+        };
+
+        $minBudget = (float) ($event?->min_budget ?? 0);
+        $maxBudget = (float) ($event?->max_budget ?? 0);
+        $formattedMin = number_format($minBudget, 2, '.', '');
+        $formattedMax = number_format($maxBudget, 2, '.', '');
+        $budgetText = $formattedMin === $formattedMax
+            ? $formattedMax
+            : "{$formattedMin} - {$formattedMax}";
+
+        $timezone = $event?->timezone ?: 'America/Lima';
+        $dateText = $event?->celebration_date !== null
+            ? $event->celebration_date->copy()->timezone($timezone)->format('d/m/Y H:i')
+            : 'Por confirmar';
+
+        return "¡Hola! 🎁\n\n"
+            ."Ya se realizó el sorteo del intercambio familiar.\n\n"
+            ."La persona a quien te corresponde regalar es:\n\n"
+            ."*{$receiverName}*\n\n"
+            ."Presupuesto: {$currencySymbol} {$budgetText}\n\n"
+            ."Fecha del intercambio: {$dateText}\n\n"
+            .'¡Prepara tu regalo y mantén la sorpresa! 🎄';
+    }
+
+    /**
+     * Build a manual WhatsApp share link with the individual assignment result for the giver.
+     */
+    public function getManualAssignmentResultShareUrl(DrawAssignment $assignment): string
+    {
+        $assignment->loadMissing(['event', 'receiverMember', 'giverMember']);
+
+        return $this->whatsAppService->buildManualShareLink(
+            $assignment->giverMember?->phone,
+            $this->buildIndividualResultMessage($assignment),
+        );
     }
 }

@@ -35,8 +35,9 @@ class EventController extends Controller
     public function index(Request $request, EventService $eventService): View
     {
         $family = $this->resolveActiveFamily($request);
+        $selectedYear = $request->filled('year') ? (int) $request->input('year') : null;
 
-        $events = Event::query()
+        $allEvents = Event::query()
             ->where('family_id', $family->id)
             ->with(['giftBudget', 'activeDraw'])
             ->withCount([
@@ -45,11 +46,26 @@ class EventController extends Controller
                 'participants as revealed_participants_count' => fn ($q) => $q->where('has_revealed', true),
             ])
             ->orderByDesc('celebration_date')
+            ->orderByDesc('id')
             ->get();
+
+        $availableYears = $allEvents
+            ->map(fn (Event $event): string => (string) ($event->celebration_date?->format('Y') ?? $event->created_at?->format('Y') ?? ''))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $events = $selectedYear !== null
+            ? $allEvents->filter(
+                fn (Event $event): bool => (int) ($event->celebration_date?->format('Y') ?? $event->created_at?->format('Y') ?? 0) === $selectedYear
+            )->values()
+            : $allEvents;
 
         return view('admin.events.index', [
             'family' => $family,
             'events' => $events,
+            'availableYears' => $availableYears,
+            'selectedYear' => $selectedYear,
             'defaultRestrictions' => $eventService->getDefaultRestrictionSettings(),
         ]);
     }
@@ -68,10 +84,11 @@ class EventController extends Controller
             'celebration_date' => ['required', 'date'],
             'opens_at' => ['nullable', 'date'],
             'registration_deadline' => ['nullable', 'date'],
+            'year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
             'min_budget' => ['required', 'numeric', 'min:0'],
             'max_budget' => ['required', 'numeric', 'min:0'],
             'recommended_budget' => ['nullable', 'numeric', 'min:0'],
-            'currency' => ['nullable', 'string', 'max:10'],
+            'currency' => ['nullable', 'string', 'max:10', 'in:PEN,USD,EUR'],
             'max_participants' => ['nullable', 'integer', 'min:2', 'max:500'],
             'status' => ['nullable', 'string'],
             'budget_comments' => ['nullable', 'string', 'max:500'],
@@ -104,10 +121,11 @@ class EventController extends Controller
             'celebration_date' => ['required', 'date'],
             'opens_at' => ['nullable', 'date'],
             'registration_deadline' => ['nullable', 'date'],
+            'year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
             'min_budget' => ['required', 'numeric', 'min:0'],
             'max_budget' => ['required', 'numeric', 'min:0'],
             'recommended_budget' => ['nullable', 'numeric', 'min:0'],
-            'currency' => ['nullable', 'string', 'max:10'],
+            'currency' => ['nullable', 'string', 'max:10', 'in:PEN,USD,EUR'],
             'max_participants' => ['nullable', 'integer', 'min:2', 'max:500'],
             'status' => ['nullable', 'string'],
             'budget_comments' => ['nullable', 'string', 'max:500'],
@@ -629,11 +647,13 @@ class EventController extends Controller
                     ? $request->input('restriction_settings')
                     : [
                         'forbid_parent_child' => $request->boolean('forbid_parent_child'),
-                        'forbid_siblings' => $request->boolean('forbid_siblings'),
                         'forbid_spouses' => $request->boolean('forbid_spouses'),
+                        'forbid_siblings' => $request->boolean('forbid_siblings'),
                         'forbid_grandparent_grandchild' => $request->boolean('forbid_grandparent_grandchild'),
                         'forbid_uncle_nephew' => $request->boolean('forbid_uncle_nephew'),
+                        'forbid_in_laws' => $request->boolean('forbid_in_laws'),
                         'forbid_cousins' => $request->boolean('forbid_cousins'),
+                        'forbid_repeat_previous_year' => $request->boolean('forbid_repeat_previous_year'),
                     ];
 
                 $customPairs = is_array($request->input('custom_pairs'))
@@ -826,12 +846,14 @@ class EventController extends Controller
         Request $request,
         Event $event,
         ParticipantService $participantService,
+        NotificationService $notificationService,
     ): View {
         $family = $this->assertEventBelongsToActiveFamily($request, $event);
 
         $activeDraw = $event->activeDraw()
             ->with([
                 'executor',
+                'assignments.event',
                 'assignments.giverMember',
                 'assignments.receiverMember',
                 'assignments.giverParticipant.wishlist.items',
@@ -848,12 +870,163 @@ class EventController extends Controller
 
         $participationStats = $participantService->getParticipationStats($event);
 
+        $resultMessages = [];
+        $resultWhatsappUrls = [];
+
+        if ($activeDraw !== null) {
+            foreach ($activeDraw->assignments as $assignment) {
+                $assignment->setRelation('event', $event);
+                $resultMessages[$assignment->id] = $notificationService->buildIndividualResultMessage($assignment);
+                $resultWhatsappUrls[$assignment->id] = $notificationService->getManualAssignmentResultShareUrl($assignment);
+            }
+        }
+
         return view('admin.events.results', [
             'family' => $family,
             'event' => $event,
             'activeDraw' => $activeDraw,
             'allDraws' => $allDraws,
             'participationStats' => $participationStats,
+            'resultMessages' => $resultMessages,
+            'resultWhatsappUrls' => $resultWhatsappUrls,
+        ]);
+    }
+
+    /**
+     * Display the historical archive of family Secret Santa draws with year-over-year comparison.
+     */
+    public function history(Request $request): View
+    {
+        $family = $this->resolveActiveFamily($request);
+        $selectedYear = $request->filled('year') ? (string) $request->input('year') : null;
+
+        $allEvents = Event::query()
+            ->where('family_id', $family->id)
+            ->with([
+                'giftBudget',
+                'draws.executor',
+                'draws.assignments.giverMember',
+                'draws.assignments.receiverMember',
+                'activeDraw.executor',
+                'activeDraw.assignments.giverMember',
+                'activeDraw.assignments.receiverMember',
+            ])
+            ->withCount([
+                'participants',
+                'participants as confirmed_participants_count' => fn ($q) => $q->where('status', ParticipantService::STATUS_CONFIRMED),
+            ])
+            ->orderByDesc('celebration_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $eventYears = [];
+        $comparisons = [];
+        $totalRepeats = 0;
+
+        foreach ($allEvents as $index => $event) {
+            $year = (string) ($event->celebration_date?->format('Y') ?? $event->created_at?->format('Y') ?? 'Sin año');
+            $eventYears[$event->id] = $year;
+
+            $completedDraw = $event->activeDraw
+                ?? $event->draws->where('status', 'completed')->sortByDesc('version_number')->first();
+
+            if ($completedDraw === null) {
+                $comparisons[$event->id] = [
+                    'has_draw' => false,
+                    'has_previous' => false,
+                    'previous_event_name' => null,
+                    'previous_event_year' => null,
+                    'repeated_count' => 0,
+                    'repeated_assignment_ids' => [],
+                ];
+
+                continue;
+            }
+
+            $previousEvent = null;
+            $previousDraw = null;
+
+            for ($j = $index + 1; $j < $allEvents->count(); $j++) {
+                $candidateEvent = $allEvents[$j];
+                $candidateDraw = $candidateEvent->activeDraw
+                    ?? $candidateEvent->draws->where('status', 'completed')->sortByDesc('version_number')->first();
+
+                if ($candidateDraw !== null) {
+                    $previousEvent = $candidateEvent;
+                    $previousDraw = $candidateDraw;
+                    break;
+                }
+            }
+
+            if ($previousDraw === null || $previousEvent === null) {
+                $comparisons[$event->id] = [
+                    'has_draw' => true,
+                    'has_previous' => false,
+                    'previous_event_name' => null,
+                    'previous_event_year' => null,
+                    'repeated_count' => 0,
+                    'repeated_assignment_ids' => [],
+                ];
+
+                continue;
+            }
+
+            $previousPairs = [];
+            foreach ($previousDraw->assignments as $prevAssignment) {
+                $previousPairs[(int) $prevAssignment->giver_member_id] = (int) $prevAssignment->receiver_member_id;
+            }
+
+            $repeatedAssignmentIds = [];
+            foreach ($completedDraw->assignments as $assignment) {
+                $giverId = (int) $assignment->giver_member_id;
+                $receiverId = (int) $assignment->receiver_member_id;
+
+                if (isset($previousPairs[$giverId]) && $previousPairs[$giverId] === $receiverId) {
+                    $repeatedAssignmentIds[$assignment->id] = true;
+                }
+            }
+
+            $repeatedCount = count($repeatedAssignmentIds);
+            $totalRepeats += $repeatedCount;
+
+            $comparisons[$event->id] = [
+                'has_draw' => true,
+                'has_previous' => true,
+                'previous_event_name' => $previousEvent->name,
+                'previous_event_year' => $previousEvent->celebration_date?->format('Y') ?? $previousEvent->created_at?->format('Y'),
+                'repeated_count' => $repeatedCount,
+                'repeated_assignment_ids' => $repeatedAssignmentIds,
+            ];
+        }
+
+        $availableYears = collect($eventYears)
+            ->filter(fn (string $year): bool => $year !== 'Sin año')
+            ->unique()
+            ->values();
+
+        $events = $selectedYear !== null
+            ? $allEvents->filter(fn (Event $event): bool => ($eventYears[$event->id] ?? '') === $selectedYear)->values()
+            : $allEvents;
+
+        $completedDrawsCount = $allEvents->filter(
+            fn (Event $event): bool => ($comparisons[$event->id]['has_draw'] ?? false) === true
+        )->count();
+
+        $summary = [
+            'total_events' => $allEvents->count(),
+            'completed_draws' => $completedDrawsCount,
+            'total_participations' => (int) $allEvents->sum('participants_count'),
+            'total_repeats' => $totalRepeats,
+        ];
+
+        return view('admin.events.history', [
+            'family' => $family,
+            'events' => $events,
+            'eventYears' => $eventYears,
+            'comparisons' => $comparisons,
+            'availableYears' => $availableYears,
+            'selectedYear' => $selectedYear,
+            'summary' => $summary,
         ]);
     }
 
@@ -898,6 +1071,9 @@ class EventController extends Controller
                 'forbid_parent_child' => true,
                 'forbid_spouses' => true,
                 'forbid_siblings' => true,
+                'forbid_grandparent_grandchild' => true,
+                'forbid_uncle_nephew' => true,
+                'forbid_in_laws' => true,
             ]
         );
 

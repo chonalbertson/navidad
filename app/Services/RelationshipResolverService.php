@@ -35,6 +35,8 @@ class RelationshipResolverService
 
         $directList = [];
         $existingMap = [];
+        /** @var array<string, array<int, string>> $existingTypesByPair */
+        $existingTypesByPair = [];
 
         /** @var array<int, array<int, true>> $parentsOf */
         $parentsOf = [];
@@ -51,6 +53,7 @@ class RelationshipResolverService
             $type = $rel->relationship_type;
 
             $existingMap["{$mId}:{$rId}:{$type}"] = $rel;
+            $existingTypesByPair["{$mId}:{$rId}"][] = $type;
 
             if ($rel->is_direct) {
                 $directList[] = [
@@ -89,10 +92,49 @@ class RelationshipResolverService
         $ambiguous = [];
         $seenInferred = [];
         $seenAmbiguous = [];
+        /** @var array<string, array<int, string>> $inferredTypesByPair */
+        $inferredTypesByPair = [];
+
+        $hasIncompatibleType = function (int $fromId, int $toId, string $candidateType) use (
+            $existingTypesByPair,
+            &$inferredTypesByPair,
+        ): bool {
+            $forwardPair = "{$fromId}:{$toId}";
+            foreach ($existingTypesByPair[$forwardPair] ?? [] as $existingType) {
+                if ($this->relationshipService->areTypesIncompatible($existingType, $candidateType)) {
+                    return true;
+                }
+            }
+
+            foreach ($inferredTypesByPair[$forwardPair] ?? [] as $inferredType) {
+                if ($this->relationshipService->areTypesIncompatible($inferredType, $candidateType)) {
+                    return true;
+                }
+            }
+
+            $reciprocalType = $this->relationshipService->getReciprocalType($candidateType);
+            $reversePair = "{$toId}:{$fromId}";
+
+            foreach ($existingTypesByPair[$reversePair] ?? [] as $existingType) {
+                if ($this->relationshipService->areTypesIncompatible($existingType, $reciprocalType)) {
+                    return true;
+                }
+            }
+
+            foreach ($inferredTypesByPair[$reversePair] ?? [] as $inferredType) {
+                if ($this->relationshipService->areTypesIncompatible($inferredType, $reciprocalType)) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
 
         $addInferredPair = function (int $fromId, int $toId, string $type, string $reason) use (
             &$inferred,
             &$seenInferred,
+            &$inferredTypesByPair,
+            $hasIncompatibleType,
             $existingMap,
             $members,
             $family,
@@ -111,7 +153,12 @@ class RelationshipResolverService
                 return;
             }
 
+            if ($hasIncompatibleType($fromId, $toId, $type)) {
+                return;
+            }
+
             $seenInferred[$key] = true;
+            $inferredTypesByPair["{$fromId}:{$toId}"][] = $type;
             $fromMember = $members->get($fromId);
             $toMember = $members->get($toId);
 
@@ -311,11 +358,260 @@ class RelationshipResolverService
             }
         }
 
+        // 6. Infer parents-in-law and children-in-law (parent of spouse/partner)
+        foreach ($spousesOf as $memberId => $spouseSet) {
+            $memberName = $members->get($memberId)?->full_name ?? "#{$memberId}";
+            $parentSet = $parentsOf[$memberId] ?? [];
+
+            foreach (array_keys($spouseSet) as $spouseId) {
+                $spouseName = $members->get($spouseId)?->full_name ?? "#{$spouseId}";
+
+                foreach (array_keys($parentSet) as $parentId) {
+                    if ($parentId === $spouseId || isset($parentsOf[$spouseId][$parentId])) {
+                        continue;
+                    }
+
+                    $parentName = $members->get($parentId)?->full_name ?? "#{$parentId}";
+                    $addInferredPair(
+                        $parentId,
+                        $spouseId,
+                        RelationshipService::TYPE_PARENT_IN_LAW,
+                        "Inferido por ser progenitor de {$memberName}, cónyuge/pareja de {$spouseName}."
+                    );
+                    $addInferredPair(
+                        $spouseId,
+                        $parentId,
+                        RelationshipService::TYPE_CHILD_IN_LAW,
+                        "Inferido por ser cónyuge/pareja de {$memberName}, hijo(a) de {$parentName}."
+                    );
+                }
+            }
+        }
+
+        // 7. Infer siblings-in-law (cuñados y concuñados)
+        foreach ($spousesOf as $memberId => $spouseSet) {
+            $memberName = $members->get($memberId)?->full_name ?? "#{$memberId}";
+            $siblingSet = $siblingsOf[$memberId] ?? [];
+
+            foreach (array_keys($spouseSet) as $spouseId) {
+                $spouseName = $members->get($spouseId)?->full_name ?? "#{$spouseId}";
+
+                foreach (array_keys($siblingSet) as $siblingId) {
+                    if ($siblingId === $spouseId || isset($spousesOf[$siblingId][$spouseId])) {
+                        continue;
+                    }
+
+                    $siblingName = $members->get($siblingId)?->full_name ?? "#{$siblingId}";
+                    $addInferredPair(
+                        $spouseId,
+                        $siblingId,
+                        RelationshipService::TYPE_SIBLING_IN_LAW,
+                        "Inferido por ser cónyuge/pareja de {$memberName}, hermano(a) de {$siblingName}."
+                    );
+                    $addInferredPair(
+                        $siblingId,
+                        $spouseId,
+                        RelationshipService::TYPE_SIBLING_IN_LAW,
+                        "Inferido por ser hermano(a) de {$memberName}, cónyuge/pareja de {$spouseName}."
+                    );
+                }
+            }
+        }
+
+        foreach ($siblingsOf as $siblingAId => $siblingSet) {
+            $spousesA = array_keys($spousesOf[$siblingAId] ?? []);
+            if ($spousesA === []) {
+                continue;
+            }
+
+            foreach (array_keys($siblingSet) as $siblingBId) {
+                if ($siblingAId >= $siblingBId) {
+                    continue;
+                }
+
+                $spousesB = array_keys($spousesOf[$siblingBId] ?? []);
+                if ($spousesB === []) {
+                    continue;
+                }
+
+                $nameA = $members->get($siblingAId)?->full_name ?? "#{$siblingAId}";
+                $nameB = $members->get($siblingBId)?->full_name ?? "#{$siblingBId}";
+                $reason = "Inferido por ser cónyuges/parejas de hermanos ({$nameA} y {$nameB}).";
+
+                foreach ($spousesA as $spouse1Id) {
+                    foreach ($spousesB as $spouse2Id) {
+                        if (
+                            $spouse1Id === $spouse2Id
+                            || $spouse1Id === $siblingBId
+                            || $spouse2Id === $siblingAId
+                            || isset($spousesOf[$spouse1Id][$spouse2Id])
+                        ) {
+                            continue;
+                        }
+
+                        $addInferredPair($spouse1Id, $spouse2Id, RelationshipService::TYPE_SIBLING_IN_LAW, $reason);
+                        $addInferredPair($spouse2Id, $spouse1Id, RelationshipService::TYPE_SIBLING_IN_LAW, $reason);
+                    }
+                }
+            }
+        }
+
         return [
             'direct' => $directList,
             'inferred' => $inferred,
             'ambiguous' => $ambiguous,
         ];
+    }
+
+    /**
+     * Validate the verified relationship graph of a family for structural contradictions and unlinked active members.
+     *
+     * @return array{
+     *     valid: bool,
+     *     contradictions: array<int, string>,
+     *     unlinked_members: array<int, array{id: int, name: string}>,
+     *     warnings: array<int, string>
+     * }
+     */
+    public function validateFamilyRelationshipGraph(Family $family): array
+    {
+        $members = FamilyMember::query()
+            ->where('family_id', $family->id)
+            ->orderBy('id')
+            ->get()
+            ->keyBy('id');
+
+        $verifiedRelationships = FamilyRelationship::query()
+            ->where('family_id', $family->id)
+            ->where('is_verified', true)
+            ->get();
+
+        $contradictions = [];
+        $warnings = [];
+        $unlinkedMembers = [];
+
+        /** @var array<string, array<int, string>> $typesByPair */
+        $typesByPair = [];
+        /** @var array<int, array<int, true>> $parentEdges */
+        $parentEdges = [];
+        /** @var array<int, true> $linkedMemberIds */
+        $linkedMemberIds = [];
+
+        foreach ($verifiedRelationships as $relationship) {
+            $memberId = (int) $relationship->member_id;
+            $relatedMemberId = (int) $relationship->related_member_id;
+            $type = (string) $relationship->relationship_type;
+
+            $linkedMemberIds[$memberId] = true;
+            $linkedMemberIds[$relatedMemberId] = true;
+
+            if ($memberId === $relatedMemberId) {
+                $memberName = $members->get($memberId)?->full_name ?? "#{$memberId}";
+                $contradictions[] = "Auto-parentesco detectado: {$memberName} tiene una relación '{$type}' consigo mismo.";
+
+                continue;
+            }
+
+            $typesByPair["{$memberId}:{$relatedMemberId}"][] = $type;
+
+            if ($type === RelationshipService::TYPE_PARENT) {
+                $parentEdges[$memberId][$relatedMemberId] = true;
+            }
+        }
+
+        foreach ($typesByPair as $pairKey => $types) {
+            $uniqueTypes = array_values(array_unique($types));
+            $count = count($uniqueTypes);
+            if ($count < 2) {
+                continue;
+            }
+
+            [$memberId, $relatedMemberId] = array_map('intval', explode(':', $pairKey));
+            $memberName = $members->get($memberId)?->full_name ?? "#{$memberId}";
+            $relatedName = $members->get($relatedMemberId)?->full_name ?? "#{$relatedMemberId}";
+
+            for ($i = 0; $i < $count; $i++) {
+                for ($j = $i + 1; $j < $count; $j++) {
+                    if ($this->relationshipService->areTypesIncompatible($uniqueTypes[$i], $uniqueTypes[$j])) {
+                        $contradictions[] = "Contradicción entre {$memberName} y {$relatedName}: tipos incompatibles '{$uniqueTypes[$i]}' y '{$uniqueTypes[$j]}'.";
+                    }
+                }
+            }
+        }
+
+        $reportedCyclePairs = [];
+        foreach ($parentEdges as $parentId => $childrenSet) {
+            foreach (array_keys($childrenSet) as $childId) {
+                $pairKey = min($parentId, $childId).':'.max($parentId, $childId);
+                if (isset($reportedCyclePairs[$pairKey])) {
+                    continue;
+                }
+
+                if ($this->isReachable($parentEdges, $childId, $parentId)) {
+                    $reportedCyclePairs[$pairKey] = true;
+                    $parentName = $members->get($parentId)?->full_name ?? "#{$parentId}";
+                    $childName = $members->get($childId)?->full_name ?? "#{$childId}";
+                    $contradictions[] = "Ciclo jerárquico detectado entre {$parentName} y {$childName}: ambos figuran como ancestro y descendiente.";
+                }
+            }
+        }
+
+        foreach ($members as $member) {
+            if ($member->status === 'active' && ! isset($linkedMemberIds[(int) $member->id])) {
+                $unlinkedMembers[] = [
+                    'id' => (int) $member->id,
+                    'name' => $member->full_name,
+                ];
+            }
+        }
+
+        if ($unlinkedMembers !== []) {
+            $names = implode(', ', array_map(static fn (array $item): string => $item['name'], $unlinkedMembers));
+            $count = count($unlinkedMembers);
+            $warnings[] = "Hay {$count} integrante(s) activo(s) sin relaciones verificadas en el árbol familiar: {$names}.";
+        }
+
+        $contradictions = array_values(array_unique($contradictions));
+
+        return [
+            'valid' => $contradictions === [],
+            'contradictions' => $contradictions,
+            'unlinked_members' => $unlinkedMembers,
+            'warnings' => $warnings,
+        ];
+    }
+
+    /**
+     * Determine whether `$targetId` is reachable from `$startId` in a directed adjacency graph.
+     *
+     * @param  array<int, array<int, true>>  $adjacency
+     */
+    protected function isReachable(array $adjacency, int $startId, int $targetId): bool
+    {
+        $visited = [];
+        $queue = [$startId];
+
+        while ($queue !== []) {
+            $current = array_shift($queue);
+
+            if ($current === $targetId) {
+                return true;
+            }
+
+            if (isset($visited[$current])) {
+                continue;
+            }
+
+            $visited[$current] = true;
+
+            foreach (array_keys($adjacency[$current] ?? []) as $nextId) {
+                if (! isset($visited[$nextId])) {
+                    $queue[] = $nextId;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

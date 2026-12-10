@@ -69,6 +69,7 @@
                         <th class="py-3 px-3">Estado de Revelación</th>
                         <th class="py-3 px-3">Fecha de Apertura</th>
                         <th class="py-3 px-3">Lista de Deseos</th>
+                        <th class="py-3 px-3">Compartir Resultado Privado</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-white/10">
@@ -99,6 +100,26 @@
                             <td class="py-3 px-3 text-white/80">
                                 {{ $assignment->receiverParticipant?->wishlist?->items?->count() ?? 0 }} deseos registrados
                             </td>
+                            <td class="py-3 px-3">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <a
+                                        href="{{ $resultWhatsappUrls[$assignment->id] ?? '#' }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="px-2.5 py-1.5 rounded-lg bg-emerald-700/80 hover:bg-emerald-600 border border-emerald-400/50 text-white font-bold transition whitespace-nowrap"
+                                    >
+                                        📲 WhatsApp
+                                    </a>
+                                    <button
+                                        type="button"
+                                        data-message="{{ $resultMessages[$assignment->id] ?? '' }}"
+                                        onclick="copyPrivateResultMessage(this)"
+                                        class="px-2.5 py-1.5 rounded-lg bg-[#101A18] hover:bg-[#123D32] border border-[#D4AF37]/50 text-[#D4AF37] font-bold transition whitespace-nowrap cursor-pointer"
+                                    >
+                                        📋 Copiar Mensaje
+                                    </button>
+                                </div>
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -106,4 +127,47 @@
         </div>
     @endif
 </div>
+
+<script>
+    function copyPrivateResultMessage(button) {
+        const text = button.dataset.message || '';
+        if (!text) return;
+
+        const showCopied = function () {
+            const original = button.dataset.originalLabel || button.textContent.trim();
+            button.dataset.originalLabel = original;
+            button.textContent = '✓ Copiado';
+            button.classList.add('bg-emerald-700', 'text-white', 'border-emerald-400');
+            setTimeout(function () {
+                button.textContent = original;
+                button.classList.remove('bg-emerald-700', 'text-white', 'border-emerald-400');
+            }, 2000);
+        };
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(showCopied).catch(function () {
+                fallbackCopyPrivateResult(text, showCopied);
+            });
+        } else {
+            fallbackCopyPrivateResult(text, showCopied);
+        }
+    }
+
+    function fallbackCopyPrivateResult(text, onSuccess) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        try {
+            if (document.execCommand('copy')) {
+                onSuccess();
+            }
+        } finally {
+            document.body.removeChild(textarea);
+        }
+    }
+</script>
 @endsection

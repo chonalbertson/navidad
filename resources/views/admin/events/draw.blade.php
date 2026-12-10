@@ -23,18 +23,35 @@
     </div>
 
     <!-- Summary Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+    @php
+        $confirmedCount = $participationStats['confirmed'] ?? ($feasibility['stats']['participants_count'] ?? 0);
+        $totalParticipantsCount = $participationStats['total'] ?? ($feasibility['stats']['participants_count'] ?? 0);
+        $assignedCount = $event->activeDraw?->participants_count ?? 0;
+        $unassignedCount = $feasibility['stats']['unassigned_participants_count']
+            ?? ($event->activeDraw ? 0 : ($feasibility['stats']['participants_count'] ?? 0));
+        $activeRulesCount = $feasibility['stats']['active_rules_count'] ?? 0;
+    @endphp
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         <div class="card-christmas rounded-2xl p-4">
-            <span class="text-xs text-white/65">Confirmados</span>
-            <p class="text-2xl font-extrabold text-white">{{ $feasibility['stats']['participants_count'] }}</p>
+            <span class="text-xs text-white/65">Confirmados / Total</span>
+            <p class="text-2xl font-extrabold text-white">{{ $confirmedCount }} <span class="text-sm font-semibold text-white/60">/ {{ $totalParticipantsCount }}</span></p>
         </div>
         <div class="card-christmas rounded-2xl p-4">
-            <span class="text-xs text-white/65">Pares Permitidos</span>
-            <p class="text-2xl font-extrabold text-[#D4AF37]">{{ $feasibility['stats']['allowed_pairs'] }} / {{ $feasibility['stats']['total_possible_pairs'] }}</p>
+            <span class="text-xs text-white/65">Asignaciones del Sorteo</span>
+            <p class="text-2xl font-extrabold text-emerald-400">{{ $assignedCount }}</p>
         </div>
         <div class="card-christmas rounded-2xl p-4">
-            <span class="text-xs text-white/65">Densidad del Grafo</span>
-            <p class="text-2xl font-extrabold text-emerald-400">{{ round(($feasibility['stats']['density'] ?? 0) * 100, 1) }}%</p>
+            <span class="text-xs text-white/65">Sin Asignación</span>
+            <p class="text-2xl font-extrabold {{ $unassignedCount > 0 ? 'text-amber-300' : 'text-white' }}">{{ $unassignedCount }}</p>
+        </div>
+        <div class="card-christmas rounded-2xl p-4">
+            <span class="text-xs text-white/65">Restricciones Activas</span>
+            <p class="text-2xl font-extrabold text-[#F3D36B]">{{ $activeRulesCount }}</p>
+        </div>
+        <div class="card-christmas rounded-2xl p-4">
+            <span class="text-xs text-white/65">Pares Permitidos / Densidad</span>
+            <p class="text-xl font-extrabold text-[#D4AF37]">{{ $feasibility['stats']['allowed_pairs'] ?? 0 }} / {{ $feasibility['stats']['total_possible_pairs'] ?? 0 }}</p>
+            <span class="text-[11px] text-emerald-400 font-semibold">Densidad: {{ round(($feasibility['stats']['density'] ?? 0) * 100, 1) }}%</span>
         </div>
         <div class="card-christmas rounded-2xl p-4">
             <span class="text-xs text-white/65">Estado del Sorteo</span>
@@ -43,6 +60,19 @@
             </p>
         </div>
     </div>
+
+    @if (! empty($feasibility['warnings']))
+        <div class="card-christmas rounded-3xl p-6 border-2 border-amber-400/70 bg-amber-500/10 space-y-3">
+            <h2 class="text-base font-extrabold text-amber-300">⚠️ Advertencias del Motor de Factibilidad</h2>
+            <ul class="space-y-2 text-xs text-amber-100">
+                @foreach ($feasibility['warnings'] as $warning)
+                    <li class="rounded-xl bg-[#101A18]/85 border border-amber-400/40 p-3">
+                        ⚠️ {{ is_array($warning) ? ($warning['message'] ?? implode(' ', $warning)) : $warning }}
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 
     @php
         $conflicts = session('draw_conflicts', $feasibility['conflicts'] ?? []);

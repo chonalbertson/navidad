@@ -155,6 +155,9 @@
             <a href="{{ $latestEvent ? route('admin.events.results', $latestEvent) : route('admin.events') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.events.results*') ? 'bg-[#A82032] text-white font-semibold shadow' : 'text-white/80 hover:bg-[#123D32] hover:text-white' }}">
                 <span>🏆</span> <span>11. Resultados del Sorteo</span>
             </a>
+            <a href="{{ route('admin.events.history') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.events.history*') ? 'bg-[#A82032] text-white font-semibold shadow' : 'text-white/80 hover:bg-[#123D32] hover:text-white' }}">
+                <span>📜</span> <span>Historial de Sorteos</span>
+            </a>
 
             <div class="pt-3 px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-[#D4AF37]/80">Experiencia y Gestión</div>
             <a href="{{ route('admin.settings', ['tab' => 'wishlists']) }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-white/80 hover:bg-[#123D32] hover:text-white transition">

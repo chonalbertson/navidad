@@ -45,8 +45,7 @@ class EventService
     ) {}
 
     /**
-     * Default restriction settings for any new event:
-     * Exclusively `forbid_parent_child` = true; all other rules disabled by default.
+     * Default restriction settings for any new event.
      *
      * @return array<string, bool>
      */
@@ -56,14 +55,16 @@ class EventService
             'forbid_parent_child' => true,
             'forbid_spouses' => true,
             'forbid_siblings' => true,
-            'forbid_grandparent_grandchild' => false,
-            'forbid_uncle_nephew' => false,
+            'forbid_grandparent_grandchild' => true,
+            'forbid_uncle_nephew' => true,
+            'forbid_in_laws' => true,
             'forbid_cousins' => false,
+            'forbid_repeat_previous_year' => true,
         ];
     }
 
     /**
-     * Create a new family event with default parent-child restriction and gift budget.
+     * Create a new family event with default family restrictions and gift budget.
      *
      * @param  array<string, mixed>  $data
      */
@@ -71,7 +72,10 @@ class EventService
     {
         $minBudget = (float) ($data['min_budget'] ?? 0);
         $maxBudget = (float) ($data['max_budget'] ?? 100);
-        $currency = (string) ($data['currency'] ?? $family->currency ?? 'PEN');
+        $rawCurrency = $data['currency'] ?? $family->currency ?? 'PEN';
+        $currency = is_string($rawCurrency) && trim($rawCurrency) !== ''
+            ? strtoupper(trim($rawCurrency))
+            : 'PEN';
 
         if ($minBudget < 0 || $maxBudget < $minBudget) {
             throw new InvalidArgumentException('El presupuesto mínimo no puede ser negativo ni mayor que el presupuesto máximo.');
@@ -152,6 +156,9 @@ class EventService
 
         return DB::transaction(function () use ($event, $data, $minBudget, $maxBudget, $userId): Event {
             $oldValues = $event->toArray();
+            $currency = isset($data['currency']) && is_string($data['currency']) && trim($data['currency']) !== ''
+                ? strtoupper(trim($data['currency']))
+                : $event->currency;
 
             $event->update([
                 'name' => $data['name'] ?? $event->name,
@@ -159,12 +166,12 @@ class EventService
                 'description' => array_key_exists('description', $data) ? $data['description'] : $event->description,
                 'cover_image_path' => array_key_exists('cover_image_path', $data) ? $data['cover_image_path'] : $event->cover_image_path,
                 'celebration_date' => $data['celebration_date'] ?? $event->celebration_date,
-                'opens_at' => array_key_exists('opens_at', $data) ? $data['opens_at'] : $event->opens_at,
+                'opens_at' => array_key_exists('opens_at', $data) ? ($data['opens_at'] ?? $event->opens_at) : $event->opens_at,
                 'registration_deadline' => array_key_exists('registration_deadline', $data) ? $data['registration_deadline'] : $event->registration_deadline,
                 'timezone' => $data['timezone'] ?? $event->timezone,
                 'min_budget' => $minBudget,
                 'max_budget' => $maxBudget,
-                'currency' => $data['currency'] ?? $event->currency,
+                'currency' => $currency,
                 'max_participants' => isset($data['max_participants']) ? (int) $data['max_participants'] : $event->max_participants,
                 'reveal_settings' => $data['reveal_settings'] ?? $event->reveal_settings,
             ]);
@@ -252,7 +259,9 @@ class EventService
             'forbid_spouses' => 'spouses',
             'forbid_grandparent_grandchild' => 'grandparent_grandchild',
             'forbid_uncle_nephew' => 'uncle_nephew',
+            'forbid_in_laws' => 'in_laws',
             'forbid_cousins' => 'cousins',
+            'forbid_repeat_previous_year' => 'repeat_previous_year',
         ];
 
         DB::transaction(function () use ($event, $normalizedSettings, $ruleTypeMap, $customPairs, $exceptionPairs, $userId): void {

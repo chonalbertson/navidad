@@ -48,6 +48,20 @@
         @endif
     </div>
 
+    <!-- Warnings Notice Box (if any) -->
+    @if (! empty($feasibility['warnings']))
+        <div class="card-christmas rounded-3xl p-6 border-2 border-amber-400/70 bg-amber-500/10 space-y-3">
+            <h3 class="text-base font-bold text-amber-300">⚠️ Advertencias del Simulador de Restricciones</h3>
+            <ul class="space-y-2 text-xs text-amber-100">
+                @foreach ($feasibility['warnings'] as $warning)
+                    <li class="p-3 rounded-xl bg-[#101A18]/85 border border-amber-400/40">
+                        ⚠️ {{ is_array($warning) ? ($warning['message'] ?? implode(' ', $warning)) : $warning }}
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <!-- Conflicts & Recommendations Diagnostics (if any) -->
     @if (! empty($feasibility['conflicts']))
         <div class="card-christmas rounded-3xl p-6 border-2 border-[#A82032] space-y-4">
@@ -74,11 +88,11 @@
     @endif
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- 6 Family Rules Toggles -->
+        <!-- 8 Family Rules Toggles -->
         <div class="card-christmas rounded-3xl p-6 space-y-4 h-fit">
             <h2 class="text-lg font-bold text-[#D4AF37]">1. Reglas Generales de Parentesco</h2>
             <p class="text-xs text-white/70">
-                Por defecto, <strong>Padres ↔ Hijos</strong>, <strong>Esposos / Parejas</strong> y <strong>Hermanos(as)</strong> están prohibidos. Activa otras reglas solo si tu familia lo desea.
+                Por defecto, <strong>Padres ↔ Hijos</strong>, <strong>Esposos / Parejas</strong>, <strong>Hermanos(as)</strong>, <strong>Abuelos ↔ Nietos</strong>, <strong>Tíos ↔ Sobrinos</strong> y <strong>Suegros / Cuñados</strong> están prohibidos. Ajusta las reglas según tu familia.
             </p>
 
             <form action="{{ route('admin.events.restrictions.sync', $event) }}" method="POST" class="space-y-3 text-xs">
@@ -91,6 +105,10 @@
                         'forbid_spouses' => ['label' => 'Prohibir entre Esposos / Parejas (Regla Principal)', 'desc' => 'Impide que cónyuges o parejas se regalen entre sí.'],
                         'forbid_siblings' => ['label' => 'Prohibir entre Hermanos(as) (Regla Principal)', 'desc' => 'Impide intercambios entre hermanos directos o inferidos.'],
                         'forbid_grandparent_grandchild' => ['label' => 'Prohibir Abuelos ↔ Nietos', 'desc' => 'Impide asignaciones entre abuelos y nietos.'],
+                        'forbid_uncle_nephew' => ['label' => 'Prohibir Tíos ↔ Sobrinos', 'desc' => 'Impide asignaciones entre tíos/tías y sobrinos/sobrinas.'],
+                        'forbid_in_laws' => ['label' => 'Prohibir Suegros / Cuñados (Familia Política)', 'desc' => 'Impide asignaciones entre suegros, yernos, nueras y cuñados.'],
+                        'forbid_cousins' => ['label' => 'Prohibir entre Primos(as)', 'desc' => 'Impide asignaciones entre primos directos o inferidos.'],
+                        'forbid_repeat_previous_year' => ['label' => 'Evitar Repetir Amigo Secreto del Año Anterior', 'desc' => 'Evita repetir el mismo destinatario asignado en la edición anterior de la familia.'],
                     ];
                 @endphp
 

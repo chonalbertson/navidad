@@ -103,6 +103,8 @@ class GiftDrawService
                     ->get(['id', 'rule_type', 'giver_member_id', 'receiver_member_id', 'is_bidirectional', 'is_exception', 'reason'])
                     ->toArray(),
                 'seeded' => $seed !== null,
+                'repeat_previous_year_relaxed' => (bool) ($feasibility['repeat_previous_year_relaxed'] ?? false),
+                'warnings' => $feasibility['warnings'] ?? [],
             ];
 
             $createdDraw = Draw::create([
@@ -159,6 +161,7 @@ class GiftDrawService
                     'version_number' => $nextVersion,
                     'participants_count' => count($memberIds),
                     'verification_hash' => $validation['verification_hash'],
+                    'repeat_previous_year_relaxed' => (bool) ($feasibility['repeat_previous_year_relaxed'] ?? false),
                     'stats' => $feasibility['stats'],
                 ],
                 userId: $executor?->id,

@@ -2,13 +2,43 @@
 
 namespace App\Services;
 
+use App\Models\Draw;
 use App\Models\Event;
 use App\Models\EventParticipant;
 use App\Models\EventRestriction;
 use App\Models\FamilyMember;
+use Illuminate\Support\Collection;
 
 class GiftDrawFeasibilityService
 {
+    /**
+     * @var array<string, bool>
+     */
+    protected const DEFAULT_RESTRICTION_SETTINGS = [
+        'forbid_parent_child' => true,
+        'forbid_spouses' => true,
+        'forbid_siblings' => true,
+        'forbid_grandparent_grandchild' => true,
+        'forbid_uncle_nephew' => true,
+        'forbid_in_laws' => true,
+        'forbid_cousins' => false,
+        'forbid_repeat_previous_year' => true,
+    ];
+
+    /**
+     * @var array<string, string>
+     */
+    protected const RULE_SETTING_MAP = [
+        'parent_child' => 'forbid_parent_child',
+        'siblings' => 'forbid_siblings',
+        'spouses' => 'forbid_spouses',
+        'grandparent_grandchild' => 'forbid_grandparent_grandchild',
+        'uncle_nephew' => 'forbid_uncle_nephew',
+        'in_laws' => 'forbid_in_laws',
+        'cousins' => 'forbid_cousins',
+        'repeat_previous_year' => 'forbid_repeat_previous_year',
+    ];
+
     public function __construct(
         protected RelationshipResolverService $relationshipResolver,
     ) {}
@@ -24,6 +54,14 @@ class GiftDrawFeasibilityService
      *     matrix: array<int, array<int, bool>>,
      *     conflicts: array<int, array<string, mixed>>,
      *     recommendations: array<int, string>,
+     *     warnings: array<int, string>,
+     *     graph_validation: array{
+     *         valid: bool,
+     *         contradictions: array<int, string>,
+     *         unlinked_members: array<int, array{id: int, name: string}>,
+     *         warnings: array<int, string>
+     *     },
+     *     repeat_previous_year_relaxed: bool,
      *     stats: array<string, mixed>
      * }
      */
@@ -49,21 +87,76 @@ class GiftDrawFeasibilityService
             }
         }
 
+        $graphValidation = $event->family !== null
+            ? $this->relationshipResolver->validateFamilyRelationshipGraph($event->family)
+            : [
+                'valid' => true,
+                'contradictions' => [],
+                'unlinked_members' => [],
+                'warnings' => [],
+            ];
+
+        $warnings = [];
+        $contradictionConflicts = [];
+        $contradictionRecommendations = [];
+
+        foreach ($graphValidation['contradictions'] as $contradiction) {
+            $contradictionConflicts[] = [
+                'type' => 'relationship_contradiction',
+                'message' => $contradiction,
+            ];
+        }
+
+        if ($graphValidation['contradictions'] !== []) {
+            $contradictionRecommendations[] = 'Revise y corrija las contradicciones detectadas en Relaciones Familiares antes de ejecutar el sorteo.';
+        }
+
+        if ($memberIds !== [] && $graphValidation['unlinked_members'] !== []) {
+            $memberIdSet = array_flip($memberIds);
+            $unlinkedConfirmed = array_values(array_filter(
+                $graphValidation['unlinked_members'],
+                static fn (array $item): bool => isset($memberIdSet[(int) $item['id']])
+            ));
+
+            if ($unlinkedConfirmed !== []) {
+                $names = implode(', ', array_map(static fn (array $item): string => $item['name'], $unlinkedConfirmed));
+                $unlinkedCount = count($unlinkedConfirmed);
+                $warnings[] = "Hay {$unlinkedCount} participante(s) confirmado(s) sin relaciones familiares verificadas ({$names}); el sorteo continuará sin restricciones de parentesco para ellos.";
+            }
+        }
+
+        $effectiveRestrictions = $this->resolveEffectiveRestrictionSettings($event);
+        $activeRulesCount = $effectiveRestrictions['active_rules_count'];
+        $activeDraw = $event->activeDraw()->first();
+        $unassignedParticipantsCount = $activeDraw !== null
+            ? max(0, $count - $activeDraw->assignments()->count())
+            : $count;
+
         if ($count < 2) {
+            $conflicts = array_merge(
+                $contradictionConflicts,
+                [
+                    [
+                        'type' => 'insufficient_participants',
+                        'message' => 'Se requieren al menos 2 participantes confirmados para realizar el sorteo.',
+                    ],
+                ]
+            );
+            $recommendations = array_values(array_unique(array_merge(
+                $contradictionRecommendations,
+                ['Agregue y confirme al menos 2 participantes en el evento antes de ejecutar el sorteo.']
+            )));
+
             return [
                 'feasible' => false,
                 'participants_count' => $count,
                 'member_ids' => $memberIds,
                 'matrix' => [],
-                'conflicts' => [
-                    [
-                        'type' => 'insufficient_participants',
-                        'message' => 'Se requieren al menos 2 participantes confirmados para realizar el sorteo.',
-                    ],
-                ],
-                'recommendations' => [
-                    'Agregue y confirme al menos 2 participantes en el evento antes de ejecutar el sorteo.',
-                ],
+                'conflicts' => $conflicts,
+                'recommendations' => $recommendations,
+                'warnings' => $warnings,
+                'graph_validation' => $graphValidation,
+                'repeat_previous_year_relaxed' => false,
                 'stats' => [
                     'participants_count' => $count,
                     'total_possible_pairs' => 0,
@@ -71,112 +164,74 @@ class GiftDrawFeasibilityService
                     'blocked_pairs' => 0,
                     'max_matching_size' => 0,
                     'density' => 0.0,
+                    'active_rules_count' => $activeRulesCount,
+                    'unassigned_participants_count' => $unassignedParticipantsCount,
                 ],
             ];
         }
 
-        $matrixBuild = $this->buildCompatibilityMatrix($event, $memberIds);
-        $matrix = $matrixBuild['matrix'];
-        $reasonsMap = $matrixBuild['reasons'];
+        $matrixBuild = $this->buildCompatibilityMatrix($event, $memberIds, true);
+        $evaluation = $this->evaluateCompatibilityMatrix(
+            $memberIds,
+            $membersById,
+            $matrixBuild['matrix'],
+            $matrixBuild['reasons']
+        );
 
-        $conflicts = [];
-        $recommendations = [];
+        $repeatPreviousYearRelaxed = false;
 
-        $outDegree = [];
-        $inDegree = [];
-        $allowedPairs = 0;
-        $totalPossibleOffDiagonal = $count * ($count - 1);
-
-        foreach ($memberIds as $id) {
-            $outDegree[$id] = 0;
-            $inDegree[$id] = 0;
-        }
-
-        foreach ($memberIds as $giverId) {
-            foreach ($memberIds as $receiverId) {
-                if ($giverId === $receiverId) {
-                    continue;
-                }
-
-                if ($matrix[$giverId][$receiverId]) {
-                    $outDegree[$giverId]++;
-                    $inDegree[$receiverId]++;
-                    $allowedPairs++;
-                }
-            }
-        }
-
-        foreach ($memberIds as $memberId) {
-            $memberName = $membersById[$memberId]->full_name ?? "Integrante #{$memberId}";
-
-            if ($outDegree[$memberId] === 0) {
-                $conflicts[] = [
-                    'type' => 'zero_valid_receivers',
-                    'member_id' => $memberId,
-                    'member_name' => $memberName,
-                    'blocked_reasons' => $reasonsMap[$memberId] ?? [],
-                    'message' => "{$memberName} no puede regalarle a ningún participante con las restricciones actuales.",
-                ];
-                $recommendations[] = "Relaje alguna restricción familiar o agregue una excepción puntual para que {$memberName} tenga destinatarios válidos.";
-            }
-
-            if ($inDegree[$memberId] === 0) {
-                $conflicts[] = [
-                    'type' => 'zero_valid_givers',
-                    'member_id' => $memberId,
-                    'member_name' => $memberName,
-                    'message' => "Ningún participante puede regalarle a {$memberName} con las restricciones actuales.",
-                ];
-                $recommendations[] = "Autorice al menos un posible dador para {$memberName} o incorpore más integrantes al evento.";
-            }
-        }
-
-        $matchingResult = $this->computeMaxBipartiteMatching($memberIds, $matrix);
-        $maxMatchingSize = $matchingResult['size'];
-        $feasible = ($maxMatchingSize === $count) && $conflicts === [];
-
-        if ($maxMatchingSize < $count) {
-            $unmatchedGivers = $matchingResult['unmatched_givers'];
-            $unmatchedNames = array_map(
-                fn (int $id): string => $membersById[$id]->full_name ?? "Integrante #{$id}",
-                $unmatchedGivers
+        if (
+            ! $evaluation['graph_feasible']
+            && ! empty($matrixBuild['settings']['forbid_repeat_previous_year'])
+            && $matrixBuild['repeat_previous_year_blocked_count'] > 0
+        ) {
+            $relaxedBuild = $this->buildCompatibilityMatrix($event, $memberIds, false);
+            $relaxedEvaluation = $this->evaluateCompatibilityMatrix(
+                $memberIds,
+                $membersById,
+                $relaxedBuild['matrix'],
+                $relaxedBuild['reasons']
             );
 
-            $conflicts[] = [
-                'type' => 'hall_marriage_bottleneck',
-                'unmatched_giver_ids' => $unmatchedGivers,
-                'unmatched_giver_names' => $unmatchedNames,
-                'max_matching_size' => $maxMatchingSize,
-                'required_size' => $count,
-                'message' => sprintf(
-                    'Bloqueo combinatorio (Condición de Hall): solo es posible asignar simultáneamente a %d de %d participantes (%s quedan sin emparejar).',
-                    $maxMatchingSize,
-                    $count,
-                    implode(', ', $unmatchedNames)
-                ),
-            ];
-
-            $recommendations[] = 'Agregue más participantes de otra rama familiar o desactive temporalmente una restricción secundaria (como hermanos o primos).';
+            if ($relaxedEvaluation['graph_feasible']) {
+                $matrixBuild = $relaxedBuild;
+                $evaluation = $relaxedEvaluation;
+                $repeatPreviousYearRelaxed = true;
+                $warnings[] = 'No existe una combinación válida manteniendo la regla de no repetir destinatario del año anterior; se relajó automáticamente esa regla conservando todas las restricciones familiares.';
+            }
         }
+
+        $conflicts = array_merge($contradictionConflicts, $evaluation['conflicts']);
+        $recommendations = array_values(array_unique(array_merge(
+            $contradictionRecommendations,
+            $evaluation['recommendations']
+        )));
+        $feasible = $evaluation['graph_feasible'] && $contradictionConflicts === [];
+        $totalPossibleOffDiagonal = $count * ($count - 1);
 
         return [
             'feasible' => $feasible,
             'participants_count' => $count,
             'member_ids' => $memberIds,
-            'matrix' => $matrix,
+            'matrix' => $matrixBuild['matrix'],
             'conflicts' => $conflicts,
-            'recommendations' => array_values(array_unique($recommendations)),
+            'recommendations' => $recommendations,
+            'warnings' => $warnings,
+            'graph_validation' => $graphValidation,
+            'repeat_previous_year_relaxed' => $repeatPreviousYearRelaxed,
             'stats' => [
                 'participants_count' => $count,
                 'total_possible_pairs' => $totalPossibleOffDiagonal,
-                'allowed_pairs' => $allowedPairs,
-                'blocked_pairs' => $totalPossibleOffDiagonal - $allowedPairs,
-                'max_matching_size' => $maxMatchingSize,
+                'allowed_pairs' => $evaluation['allowed_pairs'],
+                'blocked_pairs' => $totalPossibleOffDiagonal - $evaluation['allowed_pairs'],
+                'max_matching_size' => $evaluation['max_matching_size'],
                 'density' => $totalPossibleOffDiagonal > 0
-                    ? round($allowedPairs / $totalPossibleOffDiagonal, 4)
+                    ? round($evaluation['allowed_pairs'] / $totalPossibleOffDiagonal, 4)
                     : 0.0,
-                'out_degrees' => $outDegree,
-                'in_degrees' => $inDegree,
+                'out_degrees' => $evaluation['out_degrees'],
+                'in_degrees' => $evaluation['in_degrees'],
+                'active_rules_count' => $activeRulesCount,
+                'unassigned_participants_count' => $unassignedParticipantsCount,
             ],
         ];
     }
@@ -187,11 +242,16 @@ class GiftDrawFeasibilityService
      * @param  array<int, int>|null  $memberIds
      * @return array{
      *     matrix: array<int, array<int, bool>>,
-     *     reasons: array<int, array<int, string>>
+     *     reasons: array<int, array<int, string>>,
+     *     settings: array<string, bool>,
+     *     repeat_previous_year_blocked_count: int
      * }
      */
-    public function buildCompatibilityMatrix(Event $event, ?array $memberIds = null): array
-    {
+    public function buildCompatibilityMatrix(
+        Event $event,
+        ?array $memberIds = null,
+        bool $applyRepeatPreviousYear = true,
+    ): array {
         if ($memberIds === null) {
             $memberIds = EventParticipant::query()
                 ->where('family_id', $event->family_id)
@@ -204,44 +264,9 @@ class GiftDrawFeasibilityService
                 ->all();
         }
 
-        $settings = array_merge(
-            [
-                'forbid_parent_child' => true,
-                'forbid_spouses' => true,
-                'forbid_siblings' => true,
-                'forbid_grandparent_grandchild' => false,
-                'forbid_uncle_nephew' => false,
-                'forbid_cousins' => false,
-            ],
-            is_array($event->restriction_settings) ? $event->restriction_settings : []
-        );
-
-        $activeRestrictions = EventRestriction::query()
-            ->where('family_id', $event->family_id)
-            ->where('event_id', $event->id)
-            ->where('is_active', true)
-            ->get();
-
-        // Check if general family rules are also toggled via EventRestriction records
-        $ruleSettingMap = [
-            'parent_child' => 'forbid_parent_child',
-            'siblings' => 'forbid_siblings',
-            'spouses' => 'forbid_spouses',
-            'grandparent_grandchild' => 'forbid_grandparent_grandchild',
-            'uncle_nephew' => 'forbid_uncle_nephew',
-            'cousins' => 'forbid_cousins',
-        ];
-
-        foreach ($activeRestrictions as $restriction) {
-            if (
-                ! $restriction->is_exception
-                && $restriction->giver_member_id === null
-                && $restriction->receiver_member_id === null
-                && isset($ruleSettingMap[$restriction->rule_type])
-            ) {
-                $settings[$ruleSettingMap[$restriction->rule_type]] = true;
-            }
-        }
+        $effective = $this->resolveEffectiveRestrictionSettings($event);
+        $settings = $effective['settings'];
+        $activeRestrictions = $effective['active_restrictions'];
 
         // Collect all relationship types to forbid from active family settings
         $forbiddenRelationshipTypes = [];
@@ -263,6 +288,11 @@ class GiftDrawFeasibilityService
         if (! empty($settings['forbid_uncle_nephew'])) {
             $forbiddenRelationshipTypes[] = RelationshipService::TYPE_UNCLE_AUNT;
             $forbiddenRelationshipTypes[] = RelationshipService::TYPE_NEPHEW_NIECE;
+        }
+        if (! empty($settings['forbid_in_laws'])) {
+            $forbiddenRelationshipTypes[] = RelationshipService::TYPE_PARENT_IN_LAW;
+            $forbiddenRelationshipTypes[] = RelationshipService::TYPE_CHILD_IN_LAW;
+            $forbiddenRelationshipTypes[] = RelationshipService::TYPE_SIBLING_IN_LAW;
         }
         if (! empty($settings['forbid_cousins'])) {
             $forbiddenRelationshipTypes[] = RelationshipService::TYPE_COUSIN;
@@ -324,6 +354,36 @@ class GiftDrawFeasibilityService
             }
         }
 
+        $repeatPreviousYearBlockedCount = 0;
+
+        if ($applyRepeatPreviousYear && ! empty($settings['forbid_repeat_previous_year'])) {
+            $previousDraw = Draw::query()
+                ->select('draws.*')
+                ->join('events', 'events.id', '=', 'draws.event_id')
+                ->where('draws.family_id', $event->family_id)
+                ->where('draws.event_id', '!=', $event->id)
+                ->whereNull('events.deleted_at')
+                ->where('draws.status', 'completed')
+                ->orderByDesc('events.celebration_date')
+                ->orderByDesc('draws.executed_at')
+                ->orderByDesc('draws.id')
+                ->with('assignments:id,draw_id,giver_member_id,receiver_member_id')
+                ->first();
+
+            if ($previousDraw !== null) {
+                foreach ($previousDraw->assignments as $assignment) {
+                    $gId = (int) $assignment->giver_member_id;
+                    $rId = (int) $assignment->receiver_member_id;
+
+                    if (isset($matrix[$gId][$rId]) && $matrix[$gId][$rId]) {
+                        $matrix[$gId][$rId] = false;
+                        $reasons[$gId][$rId] = 'restriccion_no_repetir_ano_anterior';
+                        $repeatPreviousYearBlockedCount++;
+                    }
+                }
+            }
+        }
+
         // Apply authorized exceptions (is_exception = true), never allowing self-assignment
         foreach ($activeRestrictions as $restriction) {
             if (! $restriction->is_exception || $restriction->giver_member_id === null || $restriction->receiver_member_id === null) {
@@ -347,6 +407,177 @@ class GiftDrawFeasibilityService
         return [
             'matrix' => $matrix,
             'reasons' => $reasons,
+            'settings' => $settings,
+            'repeat_previous_year_blocked_count' => $repeatPreviousYearBlockedCount,
+        ];
+    }
+
+    /**
+     * Resolve effective restriction toggles, active restriction records, and total active rules count.
+     *
+     * @return array{
+     *     settings: array<string, bool>,
+     *     active_restrictions: Collection<int, EventRestriction>,
+     *     active_rules_count: int
+     * }
+     */
+    protected function resolveEffectiveRestrictionSettings(Event $event): array
+    {
+        $rawSettings = is_array($event->restriction_settings) ? $event->restriction_settings : [];
+        $settings = array_merge(
+            self::DEFAULT_RESTRICTION_SETTINGS,
+            array_map(static fn ($value): bool => (bool) $value, $rawSettings)
+        );
+
+        $activeRestrictions = EventRestriction::query()
+            ->where('family_id', $event->family_id)
+            ->where('event_id', $event->id)
+            ->where('is_active', true)
+            ->get();
+
+        $activeCustomPairsCount = 0;
+
+        foreach ($activeRestrictions as $restriction) {
+            if (
+                ! $restriction->is_exception
+                && $restriction->giver_member_id === null
+                && $restriction->receiver_member_id === null
+                && isset(self::RULE_SETTING_MAP[$restriction->rule_type])
+            ) {
+                $settings[self::RULE_SETTING_MAP[$restriction->rule_type]] = true;
+            } elseif (
+                ! $restriction->is_exception
+                && $restriction->giver_member_id !== null
+                && $restriction->receiver_member_id !== null
+            ) {
+                $activeCustomPairsCount++;
+            }
+        }
+
+        $enabledTogglesCount = 0;
+        foreach (array_keys(self::DEFAULT_RESTRICTION_SETTINGS) as $settingKey) {
+            if (! empty($settings[$settingKey])) {
+                $enabledTogglesCount++;
+            }
+        }
+
+        return [
+            'settings' => $settings,
+            'active_restrictions' => $activeRestrictions,
+            'active_rules_count' => $enabledTogglesCount + $activeCustomPairsCount,
+        ];
+    }
+
+    /**
+     * Evaluate degree counts, conflicts, and Kuhn matching for a built compatibility matrix.
+     *
+     * @param  array<int, int>  $memberIds
+     * @param  array<int, FamilyMember>  $membersById
+     * @param  array<int, array<int, bool>>  $matrix
+     * @param  array<int, array<int, string>>  $reasonsMap
+     * @return array{
+     *     graph_feasible: bool,
+     *     conflicts: array<int, array<string, mixed>>,
+     *     recommendations: array<int, string>,
+     *     out_degrees: array<int, int>,
+     *     in_degrees: array<int, int>,
+     *     allowed_pairs: int,
+     *     max_matching_size: int
+     * }
+     */
+    protected function evaluateCompatibilityMatrix(
+        array $memberIds,
+        array $membersById,
+        array $matrix,
+        array $reasonsMap,
+    ): array {
+        $count = count($memberIds);
+        $conflicts = [];
+        $recommendations = [];
+
+        $outDegree = [];
+        $inDegree = [];
+        $allowedPairs = 0;
+
+        foreach ($memberIds as $id) {
+            $outDegree[$id] = 0;
+            $inDegree[$id] = 0;
+        }
+
+        foreach ($memberIds as $giverId) {
+            foreach ($memberIds as $receiverId) {
+                if ($giverId === $receiverId) {
+                    continue;
+                }
+
+                if ($matrix[$giverId][$receiverId]) {
+                    $outDegree[$giverId]++;
+                    $inDegree[$receiverId]++;
+                    $allowedPairs++;
+                }
+            }
+        }
+
+        foreach ($memberIds as $memberId) {
+            $memberName = $membersById[$memberId]->full_name ?? "Integrante #{$memberId}";
+
+            if ($outDegree[$memberId] === 0) {
+                $conflicts[] = [
+                    'type' => 'zero_valid_receivers',
+                    'member_id' => $memberId,
+                    'member_name' => $memberName,
+                    'blocked_reasons' => $reasonsMap[$memberId] ?? [],
+                    'message' => "{$memberName} no puede regalarle a ningún participante con las restricciones actuales.",
+                ];
+                $recommendations[] = "Relaje alguna restricción familiar o agregue una excepción puntual para que {$memberName} tenga destinatarios válidos.";
+            }
+
+            if ($inDegree[$memberId] === 0) {
+                $conflicts[] = [
+                    'type' => 'zero_valid_givers',
+                    'member_id' => $memberId,
+                    'member_name' => $memberName,
+                    'message' => "Ningún participante puede regalarle a {$memberName} con las restricciones actuales.",
+                ];
+                $recommendations[] = "Autorice al menos un posible dador para {$memberName} o incorpore más integrantes al evento.";
+            }
+        }
+
+        $matchingResult = $this->computeMaxBipartiteMatching($memberIds, $matrix);
+        $maxMatchingSize = $matchingResult['size'];
+
+        if ($maxMatchingSize < $count) {
+            $unmatchedGivers = $matchingResult['unmatched_givers'];
+            $unmatchedNames = array_map(
+                fn (int $id): string => $membersById[$id]->full_name ?? "Integrante #{$id}",
+                $unmatchedGivers
+            );
+
+            $conflicts[] = [
+                'type' => 'hall_marriage_bottleneck',
+                'unmatched_giver_ids' => $unmatchedGivers,
+                'unmatched_giver_names' => $unmatchedNames,
+                'max_matching_size' => $maxMatchingSize,
+                'required_size' => $count,
+                'message' => sprintf(
+                    'Bloqueo combinatorio (Condición de Hall): solo es posible asignar simultáneamente a %d de %d participantes (%s quedan sin emparejar).',
+                    $maxMatchingSize,
+                    $count,
+                    implode(', ', $unmatchedNames)
+                ),
+            ];
+
+            $recommendations[] = 'Agregue más participantes de otra rama familiar o desactive temporalmente una restricción secundaria (como hermanos o primos).';
+        }
+
+        return [
+            'graph_feasible' => ($maxMatchingSize === $count) && $conflicts === [],
+            'conflicts' => $conflicts,
+            'recommendations' => $recommendations,
+            'out_degrees' => $outDegree,
+            'in_degrees' => $inDegree,
+            'allowed_pairs' => $allowedPairs,
+            'max_matching_size' => $maxMatchingSize,
         ];
     }
 

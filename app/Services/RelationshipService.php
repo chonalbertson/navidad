@@ -31,6 +31,12 @@ class RelationshipService
 
     public const TYPE_COUSIN = 'cousin';
 
+    public const TYPE_PARENT_IN_LAW = 'parent_in_law';
+
+    public const TYPE_CHILD_IN_LAW = 'child_in_law';
+
+    public const TYPE_SIBLING_IN_LAW = 'sibling_in_law';
+
     public const TYPE_OTHER = 'other';
 
     /**
@@ -49,6 +55,9 @@ class RelationshipService
         self::TYPE_UNCLE_AUNT,
         self::TYPE_NEPHEW_NIECE,
         self::TYPE_COUSIN,
+        self::TYPE_PARENT_IN_LAW,
+        self::TYPE_CHILD_IN_LAW,
+        self::TYPE_SIBLING_IN_LAW,
         self::TYPE_OTHER,
     ];
 
@@ -68,6 +77,9 @@ class RelationshipService
             self::TYPE_UNCLE_AUNT,
             self::TYPE_NEPHEW_NIECE,
             self::TYPE_COUSIN,
+            self::TYPE_PARENT_IN_LAW,
+            self::TYPE_CHILD_IN_LAW,
+            self::TYPE_SIBLING_IN_LAW,
         ],
         self::TYPE_CHILD => [
             self::TYPE_PARENT,
@@ -79,6 +91,9 @@ class RelationshipService
             self::TYPE_UNCLE_AUNT,
             self::TYPE_NEPHEW_NIECE,
             self::TYPE_COUSIN,
+            self::TYPE_PARENT_IN_LAW,
+            self::TYPE_CHILD_IN_LAW,
+            self::TYPE_SIBLING_IN_LAW,
         ],
         self::TYPE_SIBLING => [
             self::TYPE_PARENT,
@@ -90,6 +105,9 @@ class RelationshipService
             self::TYPE_UNCLE_AUNT,
             self::TYPE_NEPHEW_NIECE,
             self::TYPE_COUSIN,
+            self::TYPE_PARENT_IN_LAW,
+            self::TYPE_CHILD_IN_LAW,
+            self::TYPE_SIBLING_IN_LAW,
         ],
         self::TYPE_SPOUSE => [
             self::TYPE_PARENT,
@@ -97,6 +115,9 @@ class RelationshipService
             self::TYPE_SIBLING,
             self::TYPE_GRANDPARENT,
             self::TYPE_GRANDCHILD,
+            self::TYPE_PARENT_IN_LAW,
+            self::TYPE_CHILD_IN_LAW,
+            self::TYPE_SIBLING_IN_LAW,
         ],
         self::TYPE_PARTNER => [
             self::TYPE_PARENT,
@@ -104,6 +125,9 @@ class RelationshipService
             self::TYPE_SIBLING,
             self::TYPE_GRANDPARENT,
             self::TYPE_GRANDCHILD,
+            self::TYPE_PARENT_IN_LAW,
+            self::TYPE_CHILD_IN_LAW,
+            self::TYPE_SIBLING_IN_LAW,
         ],
         self::TYPE_GRANDPARENT => [
             self::TYPE_PARENT,
@@ -112,6 +136,9 @@ class RelationshipService
             self::TYPE_SPOUSE,
             self::TYPE_PARTNER,
             self::TYPE_GRANDCHILD,
+            self::TYPE_PARENT_IN_LAW,
+            self::TYPE_CHILD_IN_LAW,
+            self::TYPE_SIBLING_IN_LAW,
         ],
         self::TYPE_GRANDCHILD => [
             self::TYPE_PARENT,
@@ -120,6 +147,9 @@ class RelationshipService
             self::TYPE_SPOUSE,
             self::TYPE_PARTNER,
             self::TYPE_GRANDPARENT,
+            self::TYPE_PARENT_IN_LAW,
+            self::TYPE_CHILD_IN_LAW,
+            self::TYPE_SIBLING_IN_LAW,
         ],
         self::TYPE_UNCLE_AUNT => [
             self::TYPE_PARENT,
@@ -137,6 +167,39 @@ class RelationshipService
             self::TYPE_PARENT,
             self::TYPE_CHILD,
             self::TYPE_SIBLING,
+        ],
+        self::TYPE_PARENT_IN_LAW => [
+            self::TYPE_PARENT,
+            self::TYPE_CHILD,
+            self::TYPE_SIBLING,
+            self::TYPE_SPOUSE,
+            self::TYPE_PARTNER,
+            self::TYPE_GRANDPARENT,
+            self::TYPE_GRANDCHILD,
+            self::TYPE_CHILD_IN_LAW,
+            self::TYPE_SIBLING_IN_LAW,
+        ],
+        self::TYPE_CHILD_IN_LAW => [
+            self::TYPE_PARENT,
+            self::TYPE_CHILD,
+            self::TYPE_SIBLING,
+            self::TYPE_SPOUSE,
+            self::TYPE_PARTNER,
+            self::TYPE_GRANDPARENT,
+            self::TYPE_GRANDCHILD,
+            self::TYPE_PARENT_IN_LAW,
+            self::TYPE_SIBLING_IN_LAW,
+        ],
+        self::TYPE_SIBLING_IN_LAW => [
+            self::TYPE_PARENT,
+            self::TYPE_CHILD,
+            self::TYPE_SIBLING,
+            self::TYPE_SPOUSE,
+            self::TYPE_PARTNER,
+            self::TYPE_GRANDPARENT,
+            self::TYPE_GRANDCHILD,
+            self::TYPE_PARENT_IN_LAW,
+            self::TYPE_CHILD_IN_LAW,
         ],
     ];
 
@@ -162,6 +225,9 @@ class RelationshipService
             self::TYPE_UNCLE_AUNT => 'Tío / Tía',
             self::TYPE_NEPHEW_NIECE => 'Sobrino / Sobrina',
             self::TYPE_COUSIN => 'Primo / Prima',
+            self::TYPE_PARENT_IN_LAW => 'Suegro / Suegra',
+            self::TYPE_CHILD_IN_LAW => 'Yerno / Nuera',
+            self::TYPE_SIBLING_IN_LAW => 'Cuñado / Cuñada',
             self::TYPE_OTHER => 'Otro familiar',
         ];
     }
@@ -186,6 +252,9 @@ class RelationshipService
             self::TYPE_UNCLE_AUNT => $isFemale ? 'Tía' : ($isMale ? 'Tío' : 'Tío / Tía'),
             self::TYPE_NEPHEW_NIECE => $isFemale ? 'Sobrina' : ($isMale ? 'Sobrino' : 'Sobrino / Sobrina'),
             self::TYPE_COUSIN => $isFemale ? 'Prima' : ($isMale ? 'Primo' : 'Primo / Prima'),
+            self::TYPE_PARENT_IN_LAW => $isFemale ? 'Suegra' : ($isMale ? 'Suegro' : 'Suegro / Suegra'),
+            self::TYPE_CHILD_IN_LAW => $isFemale ? 'Nuera' : ($isMale ? 'Yerno' : 'Yerno / Nuera'),
+            self::TYPE_SIBLING_IN_LAW => $isFemale ? 'Cuñada' : ($isMale ? 'Cuñado' : 'Cuñado / Cuñada'),
             default => 'Otro familiar',
         };
     }
@@ -207,12 +276,24 @@ class RelationshipService
             self::TYPE_GRANDCHILD => self::TYPE_GRANDPARENT,
             self::TYPE_UNCLE_AUNT => self::TYPE_NEPHEW_NIECE,
             self::TYPE_NEPHEW_NIECE => self::TYPE_UNCLE_AUNT,
+            self::TYPE_PARENT_IN_LAW => self::TYPE_CHILD_IN_LAW,
+            self::TYPE_CHILD_IN_LAW => self::TYPE_PARENT_IN_LAW,
             self::TYPE_SPOUSE => self::TYPE_SPOUSE,
             self::TYPE_PARTNER => self::TYPE_PARTNER,
             self::TYPE_SIBLING => self::TYPE_SIBLING,
             self::TYPE_COUSIN => self::TYPE_COUSIN,
+            self::TYPE_SIBLING_IN_LAW => self::TYPE_SIBLING_IN_LAW,
             self::TYPE_OTHER => self::TYPE_OTHER,
         };
+    }
+
+    /**
+     * Determine whether two relationship types are incompatible between the same pair of members.
+     */
+    public function areTypesIncompatible(string $typeA, string $typeB): bool
+    {
+        return in_array($typeB, self::INCOMPATIBLE_MAP[$typeA] ?? [], true)
+            || in_array($typeA, self::INCOMPATIBLE_MAP[$typeB] ?? [], true);
     }
 
     /**
@@ -347,8 +428,12 @@ class RelationshipService
     /**
      * Check if `$potentialAncestorId` is already an ancestor of `$descendantId`.
      */
-    protected function isAncestorOf(int $familyId, int $potentialAncestorId, int $descendantId): bool
-    {
+    public function isAncestorOf(
+        int $familyId,
+        int $potentialAncestorId,
+        int $descendantId,
+        bool $verifiedOnly = false,
+    ): bool {
         $visited = [];
         $queue = [$potentialAncestorId];
 
@@ -365,12 +450,16 @@ class RelationshipService
 
             $visited[$current] = true;
 
-            $childrenIds = FamilyRelationship::query()
+            $query = FamilyRelationship::query()
                 ->where('family_id', $familyId)
                 ->where('member_id', $current)
-                ->where('relationship_type', self::TYPE_PARENT)
-                ->pluck('related_member_id')
-                ->all();
+                ->where('relationship_type', self::TYPE_PARENT);
+
+            if ($verifiedOnly) {
+                $query->where('is_verified', true);
+            }
+
+            $childrenIds = $query->pluck('related_member_id')->all();
 
             foreach ($childrenIds as $childId) {
                 $childId = (int) $childId;

@@ -265,6 +265,7 @@ class SecretSantaDrawEngineTest extends TestCase
                 'forbid_spouses' => true,
                 'forbid_grandparent_grandchild' => false,
                 'forbid_uncle_nephew' => false,
+                'forbid_in_laws' => false,
                 'forbid_cousins' => false,
             ],
             customPairs: [
