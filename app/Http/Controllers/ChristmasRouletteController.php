@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Family;
 use App\Models\FamilyMember;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -11,14 +12,18 @@ use Illuminate\View\View;
 class ChristmasRouletteController extends Controller
 {
     /**
-     * Show the public Christmas roulette page used to raffle the hosting home.
+     * Show the admin-only Christmas roulette page used to raffle the hosting home.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
-        $family = Family::query()
-            ->where('status', 'active')
-            ->orderBy('id')
-            ->first();
+        $family = $request->attributes->get('current_family');
+
+        if (! $family instanceof Family) {
+            $family = Family::query()
+                ->where('status', 'active')
+                ->orderBy('id')
+                ->first();
+        }
 
         $members = $family instanceof Family
             ? $family->members()

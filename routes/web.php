@@ -34,8 +34,6 @@ Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->name(
 Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('password.update');
 
-Route::get('/ruleta-navidad', [ChristmasRouletteController::class, 'index'])->name('roulette');
-
 Route::get('/participate', [ParticipantAccessController::class, 'show'])->name('participate');
 Route::post('/participate', [ParticipantAccessController::class, 'authenticate'])->name('participate.submit');
 
@@ -92,6 +90,7 @@ Route::prefix('admin')->middleware(['auth', 'family.tenant'])->group(function ()
     Route::post('/relationships/infer', [RelationshipController::class, 'infer'])->name('admin.relationships.infer');
 
     // Events & Secret Santa Celebrations
+    Route::get('/ruleta-navidad', [ChristmasRouletteController::class, 'index'])->name('roulette');
     Route::get('/events', [EventController::class, 'index'])->name('admin.events');
     Route::get('/events/history', [EventController::class, 'history'])->name('admin.events.history');
     Route::post('/events', [EventController::class, 'store'])->name('admin.events.store');

@@ -875,14 +875,6 @@
         <!-- Primary Action Buttons -->
         <div class="pt-1 sm:pt-3 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3">
             <a
-                href="{{ route('roulette') }}"
-                class="w-full max-w-xs sm:max-w-none sm:w-auto px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-[#123D32] to-[#1A5C4A] border-2 border-[#D4AF37] text-white font-extrabold text-sm sm:text-base shadow-2xl shadow-[#123D32]/50 hover:scale-105 transition flex items-center justify-center gap-2.5 sm:gap-3"
-                onclick="window.triggerChristmasMagic(event)"
-            >
-                <span class="text-xl sm:text-2xl">🎡</span>
-                <span>SORTEAR LA CASA</span>
-            </a>
-            <a
                 href="{{ route('participate') }}"
                 class="w-full max-w-xs sm:max-w-none sm:w-auto px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-[#A82032] to-[#C92A3E] border-2 border-[#D4AF37] text-white font-extrabold text-sm sm:text-base shadow-2xl shadow-[#A82032]/40 hover:scale-105 transition flex items-center justify-center gap-2.5 sm:gap-3"
                 onclick="window.triggerChristmasMagic(event)"
