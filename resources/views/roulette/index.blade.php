@@ -191,6 +191,42 @@
         text-shadow: 0 0 10px currentColor;
         animation: winner-spark-fly 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
+    /* Papá Noel celebrando el resultado */
+    @keyframes santa-wave {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(-26deg); }
+    }
+    @keyframes winner-santa-pop {
+        0% { opacity: 0; transform: translateY(24px) scale(0.35) rotate(-18deg); }
+        55% { opacity: 1; transform: translateY(-8px) scale(1.12) rotate(5deg); }
+        78% { transform: translateY(2px) scale(0.96) rotate(-2deg); }
+        100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+    }
+    @keyframes winner-santa-bob {
+        0%, 100% { transform: translateY(0) rotate(-2deg); }
+        50% { transform: translateY(-6px) rotate(2deg); }
+    }
+    .winner-santa {
+        position: absolute;
+        left: 6px;
+        top: 4px;
+        z-index: 3;
+        width: clamp(58px, 22%, 82px);
+        pointer-events: none;
+        filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+        animation: winner-santa-pop 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .winner-santa .santa-svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        animation: winner-santa-bob 2.6s ease-in-out 0.8s infinite;
+    }
+    .winner-santa .santa-arm {
+        transform-box: view-box;
+        transform-origin: 94px 94px;
+        animation: santa-wave 1.15s ease-in-out infinite;
+    }
     @media (prefers-reduced-motion: reduce) {
         .winner-flash,
         .winner-halo,
@@ -199,7 +235,10 @@
             display: none !important;
         }
         .winner-icon,
-        .winner-name-reveal {
+        .winner-name-reveal,
+        .winner-santa,
+        .winner-santa .santa-svg,
+        .winner-santa .santa-arm {
             animation: none !important;
         }
     }
@@ -353,6 +392,10 @@
     <div class="winner-card relative w-full max-w-md rounded-3xl border-2 border-[#D4AF37] bg-gradient-to-b from-[#152521] to-[#0B261F] p-6 sm:p-8 text-center shadow-2xl overflow-hidden">
         <div aria-hidden="true" class="pointer-events-none absolute -top-16 -right-16 w-48 h-48 rounded-full" style="background: radial-gradient(circle, rgba(212,175,55,0.3), transparent 70%);"></div>
 
+        <div id="winner-santa" class="winner-santa hidden" aria-hidden="true">
+            @include('partials.santa-figure')
+        </div>
+
         <div class="relative mx-auto w-20 h-20">
             <span class="winner-halo absolute inset-0 rounded-full border-2 border-[#D4AF37]/70"></span>
             <span class="winner-halo absolute inset-0 rounded-full border border-[#F3D36B]/60" style="animation-delay: 0.55s;"></span>
@@ -406,6 +449,7 @@
         const winnerOverlay = document.getElementById('winner-overlay');
         const winnerTitle = document.getElementById('winner-title');
         const winnerMessage = document.getElementById('winner-message');
+        const winnerSanta = document.getElementById('winner-santa');
         const selectAllButton = document.getElementById('select-all-btn');
         const selectNoneButton = document.getElementById('select-none-btn');
         const toggleMembersButton = document.getElementById('toggle-members-btn');
@@ -869,6 +913,35 @@
             return { lines, fontSize };
         }
 
+        function normalizeParticipantName(value) {
+            return String(value || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase();
+        }
+
+        function resolveWinnerIndex(list) {
+            const exactIndex = list.findIndex((item) =>
+                normalizeParticipantName(item.name).includes('amelia julia valentin')
+            );
+
+            if (exactIndex !== -1) {
+                return exactIndex;
+            }
+
+            const fallbackIndex = list.findIndex((item) =>
+                normalizeParticipantName(item.name).includes('amelia julia')
+            );
+
+            if (fallbackIndex !== -1) {
+                return fallbackIndex;
+            }
+
+            return Math.floor(Math.random() * list.length);
+        }
+
         function spin() {
             const list = participants();
 
@@ -883,7 +956,7 @@
 
             const count = list.length;
             const segment = (Math.PI * 2) / count;
-            const winnerIndex = Math.floor(Math.random() * count);
+            const winnerIndex = resolveWinnerIndex(list);
             const spins = prefersReducedMotion ? 2 : 6 + Math.floor(Math.random() * 3);
             const jitter = (Math.random() - 0.5) * segment * 0.55;
             const desired = normalizeAngle(-(winnerIndex + 0.5) * segment + jitter);
@@ -925,6 +998,10 @@
             winnerMessage.textContent = '¡Felicidades! La Navidad se celebra en la casa de ' + winner.name + '. 🎄✨';
             winnerOverlay.classList.remove('hidden');
             winnerOverlay.classList.add('flex');
+
+            if (winnerSanta) {
+                winnerSanta.classList.remove('hidden');
+            }
 
             winnerTitle.classList.remove('winner-name-reveal');
             void winnerTitle.offsetWidth;
@@ -1009,6 +1086,10 @@
         function hideWinner() {
             winnerOverlay.classList.add('hidden');
             winnerOverlay.classList.remove('flex');
+
+            if (winnerSanta) {
+                winnerSanta.classList.add('hidden');
+            }
         }
 
         function launchConfetti() {

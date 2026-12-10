@@ -120,28 +120,60 @@
         94% { opacity: 1; }
         100% { transform: translate3d(125vw, 3vh, 0) rotate(5deg); opacity: 0; }
     }
+    @keyframes reindeer-gallop {
+        0%, 100% { transform: translateY(0) rotate(-4deg); }
+        50% { transform: translateY(-4px) rotate(4deg); }
+    }
     .sleigh {
         position: fixed;
-        top: 15%;
-        left: -22vw;
+        top: 9%;
+        left: -24vw;
         z-index: 1;
-        font-size: clamp(26px, 5.5vw, 48px);
+        display: flex;
+        align-items: center;
+        gap: 1px;
+        font-size: clamp(24px, 5vw, 44px);
         line-height: 1;
         pointer-events: none;
-        filter: drop-shadow(0 0 14px rgba(243, 211, 107, 0.55));
-        animation: sleigh-fly 24s linear infinite;
-        animation-delay: 5s;
+        filter: drop-shadow(0 0 18px rgba(243, 211, 107, 0.7)) drop-shadow(0 6px 12px rgba(0, 0, 0, 0.4));
+        animation: sleigh-fly 20s linear infinite;
+        animation-delay: 3s;
+    }
+    .sleigh span {
+        display: inline-block;
+    }
+    .sleigh-reindeer {
+        animation: reindeer-gallop 0.55s ease-in-out infinite alternate;
+        transform-origin: bottom center;
+    }
+    .sleigh-reindeer + .sleigh-reindeer {
+        animation-delay: 0.18s;
+    }
+    .sleigh-body {
+        margin-left: -3px;
     }
     .sleigh::after {
         content: '';
         position: absolute;
         top: 55%;
         right: 100%;
-        width: 90px;
+        width: clamp(70px, 12vw, 150px);
         height: 3px;
         border-radius: 9999px;
-        background: linear-gradient(90deg, transparent, rgba(243, 211, 107, 0.85));
+        background: linear-gradient(90deg, transparent, rgba(243, 211, 107, 0.9));
         filter: blur(1px);
+    }
+    .sleigh::before {
+        content: '✦  ✧  ✦';
+        position: absolute;
+        top: 50%;
+        right: calc(100% + 10px);
+        font-size: 10px;
+        letter-spacing: 8px;
+        color: #FFF7D6;
+        text-shadow: 0 0 10px rgba(243, 211, 107, 0.95);
+        opacity: 0.85;
+        white-space: nowrap;
     }
 
     /* Adornos flotantes */
@@ -384,6 +416,168 @@
         animation: firework-text 5s ease-in-out forwards;
     }
 
+    /* Papá Noel: brazo que saluda (reutilizado en todas las figuras) */
+    @keyframes santa-wave {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(-24deg); }
+    }
+    .santa-arm {
+        transform-box: view-box;
+        transform-origin: 94px 94px;
+        animation: santa-wave 1.15s ease-in-out infinite;
+    }
+
+    /* Papá Noel asomándose por un costado */
+    @keyframes santa-peek-cycle {
+        0%, 6% { transform: translateX(-112%); }
+        10%, 25% { transform: translateX(0); }
+        31%, 100% { transform: translateX(-112%); }
+    }
+    .santa-peek {
+        position: fixed;
+        top: clamp(118px, 17vh, 190px);
+        left: -6px;
+        z-index: 45;
+        width: clamp(72px, 9vw, 110px);
+        pointer-events: none;
+        filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.45));
+        transform: translateX(-112%);
+        animation: santa-peek-cycle 21s ease-in-out infinite;
+    }
+    .santa-peek .santa-svg,
+    .santa-by-tree .santa-svg {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
+    @keyframes santa-bubble-pop {
+        0%, 10% { opacity: 0; transform: translateX(-8px) scale(0.7); }
+        14%, 24% { opacity: 1; transform: translateX(0) scale(1); }
+        29%, 100% { opacity: 0; transform: translateX(4px) scale(0.92); }
+    }
+    .santa-bubble {
+        position: absolute;
+        left: calc(100% - 4px);
+        top: 18%;
+        white-space: nowrap;
+        padding: 4px 9px;
+        border-radius: 9999px;
+        background: rgba(16, 26, 24, 0.92);
+        border: 1px solid rgba(212, 175, 55, 0.65);
+        color: #F3D36B;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+        opacity: 0;
+        animation: santa-bubble-pop 21s ease-in-out infinite;
+    }
+    .santa-bubble::before {
+        content: '';
+        position: absolute;
+        left: -5px;
+        top: 50%;
+        width: 8px;
+        height: 8px;
+        background: rgba(16, 26, 24, 0.92);
+        border-left: 1px solid rgba(212, 175, 55, 0.65);
+        border-bottom: 1px solid rgba(212, 175, 55, 0.65);
+        transform: translateY(-50%) rotate(45deg);
+    }
+
+    /* Papá Noel junto al árbol */
+    @keyframes santa-idle {
+        0%, 100% { transform: translateY(0) rotate(-2deg); }
+        50% { transform: translateY(-9px) rotate(2deg); }
+    }
+    .santa-by-tree {
+        position: absolute;
+        top: 12%;
+        right: clamp(2px, 4vw, 52px);
+        z-index: 5;
+        width: clamp(58px, 8vw, 96px);
+        pointer-events: none;
+        filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.45));
+        animation: santa-idle 4s ease-in-out infinite;
+    }
+
+    /* Chimenea con humo y regalos */
+    @keyframes chimney-smoke-rise {
+        0% { opacity: 0; transform: translateY(10px) scale(0.55); }
+        25% { opacity: 0.45; }
+        100% { opacity: 0; transform: translateY(-42px) scale(1.7); }
+    }
+    @keyframes chimney-flame-flicker {
+        0% { transform: scale(1, 1); opacity: 0.9; }
+        50% { transform: scale(0.94, 1.12); opacity: 1; }
+        100% { transform: scale(1.06, 0.94); opacity: 0.92; }
+    }
+    .chimney-scene {
+        position: relative;
+        width: clamp(110px, 22vw, 160px);
+        margin: 0 auto;
+        pointer-events: none;
+        filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.4));
+    }
+    .chimney-scene svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+    }
+    .chimney-smoke circle {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: chimney-smoke-rise 4.4s ease-out infinite;
+    }
+    .chimney-smoke .smoke-2 { animation-delay: 1.4s; }
+    .chimney-smoke .smoke-3 { animation-delay: 2.8s; }
+    .chimney-flames {
+        transform-box: fill-box;
+        transform-origin: bottom center;
+        animation: chimney-flame-flicker 1.15s ease-in-out infinite alternate;
+    }
+    .chimney-gift {
+        transform-box: fill-box;
+        transform-origin: bottom center;
+        animation: gift-bob 3.2s ease-in-out infinite;
+    }
+    .chimney-gift.gift-two {
+        animation-delay: 0.7s;
+    }
+
+    /* Trineo que desciende con el scroll */
+    #scroll-sleigh-track {
+        position: fixed;
+        top: 17%;
+        right: 7px;
+        z-index: 35;
+        width: 28px;
+        height: 60vh;
+        pointer-events: none;
+    }
+    #scroll-sleigh-track::before {
+        content: '';
+        position: absolute;
+        right: 11px;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        border-radius: 9999px;
+        background: linear-gradient(to bottom, rgba(243, 211, 107, 0.05), rgba(243, 211, 107, 0.45), rgba(243, 211, 107, 0.05));
+    }
+    #scroll-sleigh {
+        position: absolute;
+        right: 0;
+        top: 0;
+        display: block;
+        font-size: clamp(16px, 2.2vw, 22px);
+        line-height: 1;
+        filter: drop-shadow(0 0 9px rgba(243, 211, 107, 0.7));
+        transition: transform 0.12s linear;
+        will-change: transform;
+    }
+
     .parallax-target {
         transition: transform 0.35s ease-out;
         will-change: transform;
@@ -400,11 +594,22 @@
         .hanging-bauble,
         .fireplace-glow,
         .ember,
-        .gift-launcher {
+        .gift-launcher,
+        .santa-arm,
+        .santa-peek,
+        .santa-by-tree,
+        .santa-bubble,
+        .chimney-smoke circle,
+        .chimney-flames,
+        .chimney-gift {
             animation: none !important;
         }
         .shooting-star,
-        .sleigh {
+        .sleigh,
+        .santa-peek,
+        .santa-by-tree,
+        .santa-bubble,
+        #scroll-sleigh-track {
             display: none;
         }
     }
@@ -462,7 +667,28 @@
     </div>
 
     <!-- Trineo de Papá Noel volando -->
-    <div aria-hidden="true" class="sleigh select-none">🎅🛷</div>
+    <div aria-hidden="true" class="sleigh select-none">
+        <span class="sleigh-reindeer">🦌</span>
+        <span class="sleigh-reindeer">🦌</span>
+        <span class="sleigh-santa">🎅</span>
+        <span class="sleigh-body">🛷</span>
+    </div>
+
+    <!-- Papá Noel asomándose y saludando -->
+    <div aria-hidden="true" class="santa-peek">
+        <span class="santa-bubble">¡Ho, ho, ho!</span>
+        @include('partials.santa-figure')
+    </div>
+
+    <!-- Papá Noel junto al árbol -->
+    <div aria-hidden="true" class="santa-by-tree">
+        @include('partials.santa-figure')
+    </div>
+
+    <!-- Trineo que acompaña el scroll -->
+    <div id="scroll-sleigh-track" aria-hidden="true">
+        <span id="scroll-sleigh">🛷</span>
+    </div>
 
     <!-- Adornos flotantes -->
     <div aria-hidden="true" class="hidden sm:block">
@@ -720,6 +946,55 @@
     </div>
 </section>
 
+<!-- Chimenea navideña con humo y regalos -->
+<div aria-hidden="true" class="relative z-10 -mt-2 mb-1 flex justify-center px-4">
+    <div class="chimney-scene">
+        <svg viewBox="0 0 180 200" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+            <!-- Humo -->
+            <g class="chimney-smoke">
+                <circle class="smoke-1" cx="84" cy="50" r="9" fill="#E8EDEA"/>
+                <circle class="smoke-2" cx="96" cy="36" r="12" fill="#E8EDEA"/>
+                <circle class="smoke-3" cx="80" cy="20" r="8" fill="#E8EDEA"/>
+            </g>
+
+            <!-- Regalos -->
+            <g class="chimney-gift gift-one">
+                <rect x="8" y="158" width="40" height="34" rx="3" fill="#A82032"/>
+                <rect x="8" y="163" width="40" height="7" fill="#D4AF37"/>
+                <rect x="24" y="158" width="7" height="34" fill="#D4AF37"/>
+                <path d="M27 158c-9-11-18-2 1 0 17-2 8-11-1 0Z" fill="#F3D36B"/>
+            </g>
+            <g class="chimney-gift gift-two">
+                <rect x="132" y="151" width="36" height="41" rx="3" fill="#1A5C4A"/>
+                <rect x="132" y="157" width="36" height="7" fill="#F3D36B"/>
+                <rect x="146" y="151" width="7" height="41" fill="#F3D36B"/>
+                <path d="M149 151c-9-11-18-2 1 0 17-2 8-11-1 0Z" fill="#F3D36B"/>
+            </g>
+
+            <!-- Cuerpo de la chimenea -->
+            <rect x="52" y="72" width="76" height="118" rx="4" fill="#7A2E22"/>
+            <rect x="45" y="58" width="90" height="18" rx="4" fill="#8F3A2B"/>
+            <rect x="45" y="52" width="90" height="9" rx="4" fill="#B25A47"/>
+            <g fill="#63231A" opacity="0.65">
+                <rect x="60" y="86" width="24" height="8" rx="2"/>
+                <rect x="96" y="86" width="22" height="8" rx="2"/>
+                <rect x="60" y="102" width="18" height="8" rx="2"/>
+                <rect x="86" y="102" width="32" height="8" rx="2"/>
+                <rect x="58" y="118" width="30" height="8" rx="2"/>
+                <rect x="96" y="118" width="22" height="8" rx="2"/>
+            </g>
+
+            <!-- Hogar y fuego -->
+            <path d="M67 190v-38c0-13 10-23 23-23s23 10 23 23v38H67Z" fill="#160F0C"/>
+            <g class="chimney-flames">
+                <path d="M90 190c-10 0-17-8-17-18 0-11 8-15 10-24 2 8 5 8 8 14 3-5 2-10 2-10 7 7 14 13 14 22 0 9-7 16-17 16Z" fill="#FF8A2E"/>
+                <path d="M90 190c-5 0-9-5-9-11 0-6 4-9 6-14 1 5 3 5 5 8 1-2 1-5 1-5 4 4 7 7 7 12 0 6-4 10-10 10Z" fill="#FFD166"/>
+            </g>
+            <ellipse cx="90" cy="190" rx="55" ry="6" fill="#3A1B14" opacity="0.6"/>
+        </svg>
+    </div>
+</div>
+
 <script>
     (function () {
         const container = document.getElementById('landing-countdown');
@@ -958,6 +1233,27 @@
                 clearTimeout(giftTimer);
                 giftTimer = setTimeout(() => giftCard.classList.remove('is-open'), 6500);
             });
+        }
+
+        // Trineo que desciende acompañando el scroll
+        const scrollSleighTrack = document.getElementById('scroll-sleigh-track');
+        const scrollSleigh = document.getElementById('scroll-sleigh');
+        if (
+            scrollSleighTrack &&
+            scrollSleigh &&
+            !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) {
+            const updateScrollSleigh = () => {
+                const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                const progress = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+                const travel = Math.max(0, scrollSleighTrack.clientHeight - scrollSleigh.offsetHeight);
+                scrollSleigh.style.transform = `translate3d(0, ${Math.round(progress * travel)}px, 0)`;
+            };
+
+            window.addEventListener('scroll', updateScrollSleigh, { passive: true });
+            window.addEventListener('resize', updateScrollSleigh);
+            window.addEventListener('load', updateScrollSleigh);
+            updateScrollSleigh();
         }
 
         // Fuegos artificiales cuando el contador llega a cero
